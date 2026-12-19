@@ -18,10 +18,11 @@ severity = "major"
 confidence = "medium"
 pattern = '\b(?:new\s+(?:FileInputStream|FileOutputStream|FileReader|FileWriter|BufferedReader|BufferedWriter|RandomAccessFile|Scanner\s*\(\s*new\s+File)|DriverManager\.getConnection|\.getConnection\(\)|Files\.(?:newBufferedReader|newInputStream|lines|list|walk)\s*\()'
 unless = 'try\s*\(|return\s|\)\)\s*\{\s*$'   # last resource of a multi-line try-with-resources
+analyzer = "java.closeable-outside-try"   # drops resources declared mid-way through a multi-line try (...) header
 explanation = "The resource is not closed on every path, which leaks file handles or connections."
 remediation = "Open it in a try-with-resources statement."
 examples.match = ['FileInputStream in = new FileInputStream(path);', 'Connection c = DriverManager.getConnection(url);', 'Stream<String> s = Files.lines(p);']
-examples.no_match = ['try (FileInputStream in = new FileInputStream(path)) {', 'return dataSource.getConnection();', '     BufferedReader r = new BufferedReader(isr)) {']
+examples.no_match = ['try (FileInputStream in = new FileInputStream(path)) {', 'return dataSource.getConnection();', '     BufferedReader r = new BufferedReader(isr)) {', "try (StringReader s = new StringReader(x);\n     BufferedReader in = new BufferedReader(s);\n     Writer w = open()) {"]
 
 [[rules]]
 id = "JAVA-002"

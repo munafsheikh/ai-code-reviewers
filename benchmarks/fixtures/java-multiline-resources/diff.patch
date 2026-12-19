@@ -1,0 +1,23 @@
+diff --git a/src/main/java/app/Cli.java b/src/main/java/app/Cli.java
+index e89e0a0..9a191dc 100644
+--- a/src/main/java/app/Cli.java
++++ b/src/main/java/app/Cli.java
+@@ -1,4 +1,19 @@
+ package app;
+ 
++import java.io.*;
++
+ public class Cli {
++    String run(String stdin) throws IOException {
++        try (StringReader source = new StringReader(stdin);
++             BufferedReader in = new BufferedReader(source);
++             ByteArrayOutputStream buf = new ByteArrayOutputStream();
++             PrintStream out = new PrintStream(buf, true)) {
++            String line;
++            while ((line = in.readLine()) != null) {
++                out.println(line.trim());
++            }
++            return buf.toString();
++        }
++    }
+ }

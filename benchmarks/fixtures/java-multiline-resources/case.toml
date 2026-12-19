@@ -1,0 +1,2 @@
+description = "Resources declared on their own lines inside a multi-line try-with-resources header. Expect no JAVA-001."
+expected_gate = "pass"

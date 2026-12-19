@@ -4,6 +4,9 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Fixed
+- `JAVA-001` (Closeable outside try-with-resources) no longer flags a resource declared on its own line in the middle of a multi-line `try (...)` header: the new `java.closeable-outside-try` analyzer drops candidates inside an open resource list. Benchmark fixture `java-multiline-resources`.
+
 ## [0.11.0] - 2026-11-25
 
 ### Added
