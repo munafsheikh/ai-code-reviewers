@@ -4,6 +4,8 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-19
+
 ### Added
 - Classifier stage, a drop-in container of the review suite. `acr classify` (image `ai-code-reviewers-classifier`) asks a small model which review categories each changed file needs and writes `acr.classification/v1`. `acr review --classification FILE` then sends each file only to the skills it needs. It only ever narrows the model review: rules always run, `never_skip` categories (default `security`) are always reviewed, any failure or unknown label keeps every category, and coverage reports what the models examined. It is configured by the profile's `[classifier]` table and `ACR_CLASSIFIER_MODEL`. The GitHub Action runs it with `classify: true`, and Compose with `docker compose run --rm -T classifier`.
 
