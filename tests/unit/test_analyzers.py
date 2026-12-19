@@ -90,6 +90,12 @@ def test_shell_unquoted_expansion(line, want):
         (["// try (", "BufferedReader r = new BufferedReader(isr);"], 1, None),  # try in a comment
         (['String s = "try (";', "BufferedReader r = new BufferedReader(isr);"], 1, None),  # try in a string
         (["retry (x);", "BufferedReader r = new BufferedReader(isr);"], 1, None),  # not the try keyword
+        (['String s = """', "    try (", '    """;', "BufferedReader r = new BufferedReader(isr);"], 3, None),  # text block
+        (['String s = """try (""";', "BufferedReader r = new BufferedReader(isr);"], 1, None),  # one-line text block
+        (['String s = """ \\""" try ( """;', "BufferedReader r = new BufferedReader(isr);"], 1, None),  # escaped quotes
+        (["/* try (", "*/ BufferedReader r = new BufferedReader(isr);"], 1, None),  # multi-line comment
+        (['String s = """', "    BufferedReader r = new BufferedReader(isr);"], 1, None),  # open text block
+        (['try (Reader a = r(""" ) """);', "     BufferedReader b = new BufferedReader(a);"], 1, False),  # paren in text block
     ],
 )
 def test_java_closeable_outside_try(lines, idx, want):

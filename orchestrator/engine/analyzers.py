@@ -178,9 +178,17 @@ def _has_unquoted_var(word: str) -> bool:
 
 
 # --- Java --------------------------------------------------------------------------------
-_JAVA_LITERAL = re.compile(r'"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])+\'|//[^\n]*|/\*.*?\*/', re.S)
+_JAVA_LITERAL = re.compile(
+    r'"""(?:\\.|(?!""").)*(?:"""|\Z)'  # text block, possibly unterminated in the hunk
+    r'|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])+\'|//[^\n]*|/\*.*?(?:\*/|\Z)',
+    re.S,
+)
 _JAVA_TRY_OPEN = re.compile(r"\btry\s*\(")
 _JAVA_RESOURCE = re.compile(r"\bnew\s+[A-Z]\w*|\bFiles\.\w+\s*\(|\.getConnection\s*\(")
+
+
+def _blank(m: re.Match[str]) -> str:
+    return re.sub(r"[^\n]", " ", m.group())
 
 
 def java_closeable_outside_try(block: Block, idx: int) -> bool | None:
@@ -193,7 +201,8 @@ def java_closeable_outside_try(block: Block, idx: int) -> bool | None:
     proves a leak (it may be closed in a ``finally`` or returned), so the rule's own
     confidence stands.
     """
-    text = _JAVA_LITERAL.sub(lambda m: " " * len(m.group()), "\n".join(block[: idx + 1]))
+    # Blank literals and comments but keep their line breaks, so line positions still hold.
+    text = _JAVA_LITERAL.sub(_blank, "\n".join(block[: idx + 1]))
     line_start = text.rfind("\n") + 1
     hit = _JAVA_RESOURCE.search(text, line_start)
     end = hit.start() if hit else len(text)
