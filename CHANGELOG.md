@@ -4,6 +4,9 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Security
+- Base image bumped to `python:3.13-slim@sha256:8babce89…` for fixed HIGH CVEs in the Debian layer: glibc (CVE-2026-136270), OpenSSL (CVE-2026-107494, CVE-2026-124709) and shadow (CVE-2026-150246). It already carries the `libzstd1` fix, so the apt pin in the `base` stage is gone.
+
 ### Fixed
 - `JAVA-001` (Closeable outside try-with-resources) no longer flags a resource declared on its own line in the middle of a multi-line `try (...)` header: the new `java.closeable-outside-try` analyzer drops candidates inside an open resource list. Benchmark fixture `java-multiline-resources`.
 
