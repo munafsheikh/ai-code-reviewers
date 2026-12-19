@@ -155,6 +155,47 @@ then review with the matching profile or model:
 [Model selection](../operations/model-selection.md) compares them. Several models can share
 one runtime: `--build-arg MODELS="qwen2.5-coder:1.5b qwen2.5-coder:7b"`.
 
+## Classifier stage
+
+The classifier is a drop-in stage in front of the review. It makes one call to a small model
+that labels each changed file with the review categories it needs (`security`, `performance`,
+`code-quality`, ...), or none for a trivial change. The review then sends a file to a skill's
+prompt only when its category was asked for, so the model budget goes to the files that need
+it. This matters most with the large tier (`deep`, `gpu`). The two stages share nothing but a
+file, `acr.classification/v1`:
+
+```bash
+docker run --rm -i --network acr munafsheikh/ai-code-reviewers-classifier:0.11.0 \
+  < change.diff > classification.json
+docker run --rm -i --network acr -v "$PWD/classification.json:/in/c.json:ro" \
+  munafsheikh/ai-code-reviewers:0.11.0 review --classification /in/c.json < change.diff
+```
+
+The same with the repository's Compose stack: `docker compose run --rm -T classifier < change.diff`.
+The GitHub Action runs it with `classify: true`.
+
+The classification can only narrow the model review, and it fails open:
+
+- Rules, companions and expectations still run on every file.
+- The categories in `never_skip` (default `security`) are always reviewed.
+- A file the classifier leaves out keeps every category. So does a file given an unknown
+  label, and so does every file when the output can't be parsed, the runtime is down or the
+  model digest doesn't match. `status` is then `failed`, and `detail` says why.
+- Review coverage counts only what a model actually examined, so a policy with
+  `require_coverage` still blocks a file the classifier waved through without any check.
+- `run.classification` in the review result records the file used and how many (file, skill)
+  pairs it kept away from a model (`dropped_pairs`).
+
+Configure it in the profile. Every key is optional:
+
+```toml
+[classifier]
+model = "qwen2.5-coder-0.5b"   # default: the profile's small_model ($ACR_CLASSIFIER_MODEL, --model)
+never_skip = ["security"]      # categories the classifier can never drop
+excerpt_lines = 40             # added lines shown per file
+max_tokens = 512
+```
+
 ## Confidence levels
 
 Every finding has a confidence, `low` < `medium` < `high`, saying how likely it is to be a

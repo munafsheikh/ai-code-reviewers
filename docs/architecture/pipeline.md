@@ -33,7 +33,7 @@ flowchart LR
     plan["plan<br/>next version from CHANGELOG / label"]
     bump["bump · re-test · tag vX.Y.Z"]
     pub["GHCR: scan gate · SBOM · sign · GitHub release"]
-    img["Docker Hub: base, then reviewer · toolbox ·<br/>fake-runtime · runtime with model baked in"]
+    img["Docker Hub: base, then reviewer · classifier · toolbox ·<br/>fake-runtime · runtime with model baked in"]
     dep["test deployment<br/>smoke · auto-rollback"]
     site["docs site to GitHub Pages"]
     plan --> bump --> pub --> img --> dep
@@ -69,7 +69,7 @@ Release starts only when the whole CI run, review gate included, succeeded.
 2. **bump**: `release apply` writes the version everywhere, the `ci` task re-tests the
    bumped tree, then `Release X.Y.Z` and tag `vX.Y.Z` are pushed to `main` together.
 3. **publish**: scan gate, SBOM, signed and attested reviewer image on GHCR, GitHub release.
-4. **images** (`images.yml`): the base image first, then reviewer, toolbox, fake-runtime
+4. **images** (`images.yml`): the base image first, then reviewer, classifier, toolbox, fake-runtime
    layered on its digest, plus the model runtime with the weights baked in; multi-arch,
    signed, to Docker Hub as `X.Y.Z`, `X.Y` and `latest`.
 5. **deploy** (`deploy.yml`): the previous release, then the candidate, into a disposable

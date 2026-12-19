@@ -2,6 +2,21 @@
 
 # Contracts and schemas
 
+## `acr.classification/v1` — Classification
+
+Source: `orchestrator/schemas/classification.schema.json`
+
+| Field | Required | Type / values | Description |
+|---|---|---|---|
+| `schema` | yes | acr.classification/v1 |  |
+| `tool` | yes | object |  |
+| `run` | yes | object |  |
+| `status` | yes | applied \| failed \| skipped | applied: the review narrows by `files`. failed or skipped: the review ignores `files` and keeps every category. |
+| `detail` | yes | string \| null |  |
+| `never_skip` | yes | array |  |
+| `categories` | yes | array |  |
+| `files` | yes | array |  |
+
 ## `acr.finding/v1` — Review finding
 
 Source: `orchestrator/schemas/finding.schema.json`
@@ -71,6 +86,7 @@ Source: `orchestrator/schemas/profile.schema.json`
 | `retry` | yes | object |  |
 | `circuit` | yes | object |  |
 | `cache` | yes | object |  |
+| `classifier` |  | object | The classifier stage (`acr classify`): the model that labels files and the categories it may never skip. |
 
 ## `acr.result/v1` — Review result
 

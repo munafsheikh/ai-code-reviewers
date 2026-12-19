@@ -83,3 +83,20 @@ def test_cli_merge(tmp_path, monkeypatch, capsys):
     assert "Parallel reviews: code" in md and "security" in md and "docs" in md
     assert cli.main(["merge", str(tmp_path / "missing.json")]) == 2
     assert cli.main(["merge", *paths, "--names", "only-one"]) == 2
+
+
+def test_lanes_keep_their_classification_and_add_up_what_they_dropped(monkeypatch):
+    from orchestrator.engine.classify import Classification
+
+    given = Classification("applied", ("security",), {"app/db.py": {"code-quality"}}, source="c.json")
+    lanes = []
+    for skills in LANES.values():
+        monkeypatch.setenv("ACR_SKILLS", skills)
+        lanes.append(run_review(DIFF, profile_name="offline", classification=given))
+    monkeypatch.delenv("ACR_SKILLS")
+    for i, lane in enumerate(lanes):
+        lane["run"]["classification"]["dropped_pairs"] = i + 1
+    merged = merge_results(lanes, cfg.load_policy("default"), list(LANES))
+    assert merged["run"]["classification"] == {"status": "applied", "source": "c.json", "never_skip": ["security"], "dropped_pairs": 6}
+    assert schema.validate(merged, schema.load("review-result")) == []
+    assert merge_results(_lanes(monkeypatch), cfg.load_policy("default"), list(LANES))["run"]["classification"] is None

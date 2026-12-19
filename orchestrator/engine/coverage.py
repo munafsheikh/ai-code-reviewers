@@ -10,6 +10,8 @@ reported, and a policy with ``require_coverage`` blocks on them.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from orchestrator.config import Skill
 from orchestrator.engine import artifact
 from orchestrator.engine.diff import FileDiff
@@ -62,11 +64,13 @@ def summarize(rows: list[dict]) -> dict:
     }
 
 
-def compute(skills: list[Skill], files: list[FileDiff], model_backed: set[str]) -> dict:
-    """``model_backed``: ids of skills whose prompt reached an available model in this run."""
+def compute(skills: list[Skill], files: list[FileDiff], model_backed: set[str], allows: Callable[[str, str], bool] | None = None) -> dict:
+    """``model_backed``: ids of skills whose prompt reached an available model in this run.
+    ``allows(path, category)``: whether a classification let that file reach the skill's model."""
+    allows = allows or (lambda _path, _category: True)
     rows = []
     for f in files:
-        cats = sorted({s.category for s in skills if covers(s, f, s.id in model_backed)})
+        cats = sorted({s.category for s in skills if covers(s, f, s.id in model_backed and allows(f.path, s.category))})
         kind = kind_of(f.path)
         rows.append({"path": f.path, "kind": kind, "categories": cats, "covered": is_covered(f.path, kind, cats)})
     return summarize(rows)

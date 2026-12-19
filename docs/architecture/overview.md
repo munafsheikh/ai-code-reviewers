@@ -36,6 +36,7 @@ flowchart LR
 | Profiles | `profiles/*/profile.toml` | routing, budgets, retry, circuit, cache, generation settings |
 | Policies | `policies/review/*.toml` | gate thresholds, model trust, infrastructure-failure behaviour, baseline |
 | Results | `orchestrator/schemas/review-result.schema.json` | `acr.result/v1` |
+| Classifier stage | `acr classify` (image `ai-code-reviewers-classifier`) | `acr.classification/v1` — which review categories each changed file needs; read by `acr review --classification` |
 
 Reference tables generated from these sources: [skills](../generated/skills.md),
 [models](../generated/models.md), [profiles and policies](../generated/profiles.md),

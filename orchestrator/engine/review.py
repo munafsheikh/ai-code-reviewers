@@ -15,6 +15,7 @@ from orchestrator.contracts import RESULT_SCHEMA, SEVERITIES, AdapterError, Find
 from orchestrator.engine import artifact, confidence, coverage, gate, instructions, links, parse, prompt
 from orchestrator.engine import diff as diffmod
 from orchestrator.engine.adapters import load_adapter
+from orchestrator.engine.classify import Classification
 from orchestrator.engine.rules import run_companions, run_expectations, run_rules
 from orchestrator.recovery.audit import Audit
 from orchestrator.recovery.cache import CompletionCache, key_for
@@ -38,6 +39,8 @@ class ReviewContext:
         c = profile.get("cache", {})
         self.cache = CompletionCache(c.get("dir", ".acr-cache"), audit, enabled=bool(c.get("enabled", True)))
         self.instructions = instructions.Instructions()
+        self.classification = Classification()
+        self.dropped_pairs = 0
 
 
 def _breaker(ctx: ReviewContext, adapter: ModelAdapter) -> CircuitBreaker:
@@ -141,7 +144,16 @@ def _model_findings(
     ctx: ReviewContext, adapter: ModelAdapter, route: router.Route, files: list[diffmod.FileDiff], digest: str | None, skipped: list[str]
 ) -> list[Finding]:
     gen = ctx.profile.get("generation", {})
-    relevant = [f for f in files if any(f.matches(s.file_globs, s.languages, s.exclude_globs) for s in route.skills)]
+    allows = ctx.classification.allows
+
+    def wanted(f: diffmod.FileDiff, s: cfg.Skill) -> bool:
+        return f.matches(s.file_globs, s.languages, s.exclude_globs) and allows(f.path, s.category)
+
+    if ctx.classification.active:  # pairs the classifier kept away from the model
+        ctx.dropped_pairs += sum(
+            1 for f in files for s in route.skills if f.matches(s.file_globs, s.languages, s.exclude_globs) and not wanted(f, s)
+        )
+    relevant = [f for f in files if any(wanted(f, s) for s in route.skills)]
     max_chars = int(ctx.profile.get("budget", {}).get("max_diff_chars", 24000))
     chunks, too_big = diffmod.chunk(relevant, max_chars)
     skipped.extend(p for p in too_big if p not in skipped)
@@ -153,7 +165,9 @@ def _model_findings(
     m = route.model
 
     def one(chunk: list[diffmod.FileDiff]) -> list[Finding]:
-        system, user = prompt.build(route.skills, diffmod.render(chunk), ctx.instructions.text)
+        # Narrowed by a classification: only the skills some file in this chunk still needs.
+        skills = [s for s in route.skills if any(wanted(f, s) for f in chunk)] if ctx.classification.active else route.skills
+        system, user = prompt.build(skills, diffmod.render(chunk), ctx.instructions.text)
         req = GenerationRequest(
             model=m.ref_for(ctx.profile.get("runtime", {}).get("wrapper", "ollama")),
             prompt=user,
@@ -218,6 +232,7 @@ def run_review(
     root: Path | None = None,
     team_instructions: instructions.Instructions | None = None,
     min_confidence: str | None = None,
+    classification: Classification | None = None,
 ) -> dict[str, Any]:
     root = root or cfg.home()
     audit = audit or Audit()
@@ -227,6 +242,8 @@ def run_review(
     policy = cfg.load_policy(policy_name or profile.get("policy", "default"), root)
     ctx = ReviewContext(profile, policy, audit, root)
     ctx.instructions = team_instructions if team_instructions is not None else instructions.load()
+    if classification is not None:
+        ctx.classification = classification
     all_skills = cfg.load_skills(root)
     skills = cfg.select_skills(profile.get("skills", ["*"]), all_skills)
     models = cfg.load_models(root)
@@ -267,7 +284,7 @@ def run_review(
         for f in findings:  # place findings inside lifecycle artifacts by section
             if artifact.is_artifact(f.location.path) and f.location.path in by_path:
                 f.location.anchor = artifact.anchor(by_path[f.location.path].added, f.location.start_line)
-    cov = coverage.compute(skills, files, model_backed)
+    cov = coverage.compute(skills, files, model_backed, ctx.classification.allows)
     baseline_file = policy.get("baseline", {}).get("file")
     gate.apply_baseline(findings, gate.load_baseline(root / baseline_file if baseline_file else None), audit)
     g = gate.evaluate(findings, policy, ctx.infra_errors, cov["uncovered"] if cov else None)
@@ -312,6 +329,7 @@ def run_review(
             "infrastructure_errors": ctx.infra_errors,
             "instructions": ctx.instructions.sources,
             "coverage": cov,
+            "classification": ctx.classification.summary(ctx.dropped_pairs) if classification is not None else None,
             "confidence": confidence.record(min_conf, min_conf_source, [f.severity for f in hidden]),
             "recovery_events": audit.events,
             "links": {

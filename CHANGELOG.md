@@ -4,6 +4,9 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Added
+- Classifier stage, a drop-in container of the review suite. `acr classify` (image `ai-code-reviewers-classifier`) asks a small model which review categories each changed file needs and writes `acr.classification/v1`. `acr review --classification FILE` then sends each file only to the skills it needs. It only ever narrows the model review: rules always run, `never_skip` categories (default `security`) are always reviewed, any failure or unknown label keeps every category, and coverage reports what the models examined. It is configured by the profile's `[classifier]` table and `ACR_CLASSIFIER_MODEL`. The GitHub Action runs it with `classify: true`, and Compose with `docker compose run --rm -T classifier`.
+
 ### Security
 - Base image bumped to `python:3.13-slim@sha256:8babce89…` for fixed HIGH CVEs in the Debian layer: glibc (CVE-2026-136270), OpenSSL (CVE-2026-107494, CVE-2026-124709) and shadow (CVE-2026-150246). It already carries the `libzstd1` fix, so the apt pin in the `base` stage is gone.
 

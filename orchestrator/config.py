@@ -216,6 +216,8 @@ def env_overrides(profile: dict[str, Any]) -> dict[str, Any]:
         if var in os.environ and (os.environ[var].strip() or legacy):
             routing["small_model"] = os.environ[var]
             break
+    if os.environ.get("ACR_CLASSIFIER_MODEL", "").strip():
+        p.setdefault("classifier", {})["model"] = os.environ["ACR_CLASSIFIER_MODEL"].strip()
     if os.environ.get("ACR_LARGE_MODEL"):
         routing["large_model"] = os.environ["ACR_LARGE_MODEL"]
     if os.environ.get("ACR_MEMORY_BUDGET_MB"):

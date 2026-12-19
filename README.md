@@ -131,7 +131,7 @@ flowchart LR
     plan["plan<br/>next version from CHANGELOG / label"]
     bump["bump · re-test · tag vX.Y.Z"]
     pub["GHCR: scan gate · SBOM · sign · GitHub release"]
-    img["Docker Hub: base, then reviewer · toolbox ·<br/>fake-runtime · runtime with model baked in"]
+    img["Docker Hub: base, then reviewer · classifier · toolbox ·<br/>fake-runtime · runtime with model baked in"]
     dep["test deployment<br/>smoke · auto-rollback"]
     site["docs site to GitHub Pages"]
     plan --> bump --> pub --> img --> dep
@@ -154,6 +154,7 @@ SBOM + provenance) by the [`Images`](.github/workflows/images.yml) workflow: `ed
 |---|---|---|
 | `munafsheikh/ai-code-reviewers-base` | `base` | python slim, non-root `acr` (10001) |
 | `munafsheikh/ai-code-reviewers` | `reviewer` | application; pip removed |
+| `munafsheikh/ai-code-reviewers-classifier` | `classifier` | the application with `acr classify` as its entrypoint: the classifier stage |
 | `munafsheikh/ai-code-reviewers-toolbox` | `toolbox` | git + pinned dev tooling |
 | `munafsheikh/ai-code-reviewers-fake-runtime` | `fake-runtime` | deterministic model runtime for e2e |
 | `munafsheikh/ai-code-reviewers-runtime` | `runtime` | Ollama (CPU) with `qwen2.5-coder:1.5b` baked in; not layered on base. `runtime-gpu`: full Ollama image (build it yourself) |

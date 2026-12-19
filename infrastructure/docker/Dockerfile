@@ -169,8 +169,9 @@ ENTRYPOINT ["/usr/bin/ollama"]
 CMD ["serve"]
 
 # ---------------------------------------------------------------------------------------
-# Reviewer: stdlib-only Python, non-root, read-only friendly, no build tools at runtime.
-FROM ${BASE} AS reviewer
+# App: stdlib-only Python, non-root, read-only friendly, no build tools at runtime. Every
+# drop-in tool of the suite is this layer with its own entrypoint.
+FROM ${BASE} AS app
 ARG VERSION=0.0.0-dev
 ARG REVISION=unknown
 LABEL org.opencontainers.image.title="ai-code-reviewers" \
@@ -208,3 +209,16 @@ WORKDIR /work
 EXPOSE 8088
 ENTRYPOINT ["python", "-m", "orchestrator"]
 CMD ["--help"]
+
+# ---------------------------------------------------------------------------------------
+# Classifier: the reviewer's code with `acr classify` as its entrypoint. A drop-in stage that
+# reads a diff and writes acr.classification/v1 for `acr review --classification`.
+FROM app AS classifier
+LABEL org.opencontainers.image.title="ai-code-reviewers-classifier" \
+      org.opencontainers.image.description="Labels each changed file with the review categories it needs"
+ENTRYPOINT ["python", "-m", "orchestrator", "classify"]
+CMD ["--diff", "-"]
+
+# ---------------------------------------------------------------------------------------
+# Reviewer: `acr`, the default target (kept last: a build without --target gets it).
+FROM app AS reviewer
