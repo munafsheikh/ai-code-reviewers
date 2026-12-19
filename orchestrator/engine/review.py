@@ -173,6 +173,7 @@ def _model_findings(
         ctx.audit.record("budget_limited", tier=route.tier, dropped_chunks=len(dropped))
         skipped.extend(f.path for c in dropped for f in c)
         chunks = chunks[: max(0, ctx.max_calls - ctx.calls["total"])]
+        chunk_skills = chunk_skills[: len(chunks)]
     m = route.model
 
     def one(work: tuple[list[diffmod.FileDiff], list[cfg.Skill]]) -> list[Finding]:
@@ -210,7 +211,7 @@ def _model_findings(
 
     workers = max(1, int(ctx.profile.get("budget", {}).get("concurrency", 1)))
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        return [f for batch in pool.map(one, zip(chunks, chunk_skills, strict=False)) for f in batch]
+        return [f for batch in pool.map(one, zip(chunks, chunk_skills, strict=True)) for f in batch]
 
 
 def merge(findings: list[Finding]) -> list[Finding]:
