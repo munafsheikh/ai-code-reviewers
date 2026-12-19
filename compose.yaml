@@ -82,9 +82,10 @@ services:
 
   classifier:
     # Drop-in classifier stage: reads a diff on stdin, writes acr.classification/v1 on stdout.
+    # A run-once tool, so its own profile keeps `up` from starting it; `run` names it directly:
     #   docker compose run --rm -T classifier < change.diff > classification.json
     <<: *hardening
-    profiles: ["model", "test"]
+    profiles: ["classifier"]
     build:
       context: .
       dockerfile: infrastructure/docker/Dockerfile
