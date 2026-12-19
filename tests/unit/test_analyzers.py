@@ -75,6 +75,44 @@ def test_shell_unquoted_expansion(line, want):
     assert analyzers.shell_unquoted_expansion([line], 0) is want
 
 
+@pytest.mark.parametrize(
+    ("lines", "idx", "want"),
+    [
+        (
+            ["try (StringReader s = new StringReader(x);", "     BufferedReader in = new BufferedReader(s);", "     Writer w = o()) {"],
+            1,
+            False,
+        ),
+        (["try (", "    BufferedReader in = new BufferedReader(isr);", "    Writer w = o()) {"], 1, False),
+        (['try (InputStream a = open("(");', "     BufferedReader r = new BufferedReader(a);"], 1, False),  # paren in a string
+        (["try (InputStream a = open()) {", "    use(a);", "}", "BufferedReader r = new BufferedReader(isr);"], 3, None),
+        (["int code = run(args, new BufferedReader(new InputStreamReader(System.in)),"], 0, None),  # real leak: not proven, kept
+        (["// try (", "BufferedReader r = new BufferedReader(isr);"], 1, None),  # try in a comment
+        (['String s = "try (";', "BufferedReader r = new BufferedReader(isr);"], 1, None),  # try in a string
+        (["retry (x);", "BufferedReader r = new BufferedReader(isr);"], 1, None),  # not the try keyword
+        (['String s = """', "    try (", '    """;', "BufferedReader r = new BufferedReader(isr);"], 3, None),  # text block
+        (['String s = """try (""";', "BufferedReader r = new BufferedReader(isr);"], 1, None),  # one-line text block
+        (['String s = """ \\""" try ( """;', "BufferedReader r = new BufferedReader(isr);"], 1, None),  # escaped quotes
+        (["/* try (", "*/ BufferedReader r = new BufferedReader(isr);"], 1, None),  # multi-line comment
+        (['String s = """', "    BufferedReader r = new BufferedReader(isr);"], 1, None),  # open text block
+        (['try (Reader a = r(""" ) """);', "     BufferedReader b = new BufferedReader(a);"], 1, False),  # paren in text block
+    ],
+)
+def test_java_closeable_outside_try(lines, idx, want):
+    assert analyzers.java_closeable_outside_try(lines, idx) is want
+
+
+def test_java001_ignores_middle_resource_of_multiline_try():
+    lines = (
+        "        try (StringReader source = new StringReader(stdin);",
+        "             BufferedReader in = new BufferedReader(source);",
+        "             PrintStream out = new PrintStream(buf, true)) {",
+    )
+    assert not [f for f in _found("src/A.java", *lines) if f.rule_id == "JAVA-001"]
+    leak = _found("src/A.java", "BufferedReader r = new BufferedReader(isr);")
+    assert [f.rule_id for f in leak if f.rule_id == "JAVA-001"] == ["JAVA-001"]
+
+
 def test_unknown_analyzer_is_named():
     with pytest.raises(KeyError, match="known:"):
         analyzers.get("nope")

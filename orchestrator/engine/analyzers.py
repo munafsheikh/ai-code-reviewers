@@ -21,6 +21,7 @@ to tools rather than to small models.
 from __future__ import annotations
 
 import ast
+import re
 import shlex
 import textwrap
 from collections.abc import Callable
@@ -176,7 +177,58 @@ def _has_unquoted_var(word: str) -> bool:
     return False
 
 
+# --- Java --------------------------------------------------------------------------------
+_JAVA_LITERAL = re.compile(
+    r'"""(?:\\.|(?!""").)*(?:"""|\Z)'  # text block, possibly unterminated in the hunk
+    r'|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])+\'|//[^\n]*|/\*.*?(?:\*/|\Z)',
+    re.S,
+)
+_JAVA_TRY_OPEN = re.compile(r"\btry\s*\(")
+_JAVA_RESOURCE = re.compile(r"\bnew\s+[A-Z]\w*|\bFiles\.\w+\s*\(|\.getConnection\s*\(")
+
+
+def _blank(m: re.Match[str]) -> str:
+    return re.sub(r"[^\n]", " ", m.group())
+
+
+def java_closeable_outside_try(block: Block, idx: int) -> bool | None:
+    """Reject a Closeable candidate that is declared inside an open ``try (`` resource list.
+
+    A multi-line try-with-resources puts later resources on lines of their own, which a line
+    rule cannot tell apart from a bare declaration. This walks the block up to the candidate,
+    ignoring string literals and comments, and tracks whether a ``try (`` header is still open
+    there. Inside one: False (the resource is closed by the try). Otherwise None: nothing here
+    proves a leak (it may be closed in a ``finally`` or returned), so the rule's own
+    confidence stands.
+    """
+    # Blank literals and comments but keep their line breaks, so line positions still hold.
+    text = _JAVA_LITERAL.sub(_blank, "\n".join(block[: idx + 1]))
+    line_start = text.rfind("\n") + 1
+    hit = _JAVA_RESOURCE.search(text, line_start)
+    end = hit.start() if hit else len(text)
+    depth = 0
+    open_headers: list[int] = []  # paren depth just outside each still-open try header
+    i = 0
+    while i < end:
+        m = _JAVA_TRY_OPEN.match(text, i) if text[i] == "t" else None
+        if m and (i == 0 or not (text[i - 1].isalnum() or text[i - 1] == "_")):
+            open_headers.append(depth)
+            depth += 1
+            i = m.end()
+            continue
+        ch = text[i]
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if open_headers and depth == open_headers[-1]:
+                open_headers.pop()
+        i += 1
+    return False if open_headers else None
+
+
 REGISTRY: dict[str, Analyzer] = {
+    "java.closeable-outside-try": java_closeable_outside_try,
     "python.http-without-timeout": python_http_without_timeout,
     "python.sql-built-string": python_sql_built_string,
     "shell.unquoted-expansion": shell_unquoted_expansion,

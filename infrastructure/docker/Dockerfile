@@ -13,7 +13,7 @@
 # BASE selects the parent of the derived stages. Locally it is the `base` stage below; the
 # publish workflow sets it to the pushed base digest so every published image is layered
 # on exactly the base it was released with.
-ARG PYTHON_IMAGE=python:3.13-slim@sha256:7249d5587b78209a006dc4a3b5340678f84ea729239193aa559962cd8c1fce50
+ARG PYTHON_IMAGE=python:3.13-slim@sha256:8babce8949bb000dab731bfbba037feafc24364b72a509d4d7ef925dd4ac8fac
 ARG BASE=base
 ARG OLLAMA_IMAGE=ollama/ollama:0.40.11@sha256:dea72d1e22270fe095b68fdf756d2b489d615643c5a2eaebbc5f569181e322d8
 # The OS Ollama's image is built on; the CPU runtime needs nothing from it but libc/libstdc++.
@@ -40,12 +40,6 @@ LABEL org.opencontainers.image.title="ai-code-reviewers-base" \
       org.opencontainers.image.revision="${REVISION}"
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1
-# Security fixes Debian has shipped but the pinned python image does not carry yet.
-# Pinned so builds stay reproducible; drop each line once PYTHON_IMAGE includes the version.
-#   libzstd1: CVE-2026-124851 (HIGH), fixed in 1.5.7+dfsg-1+deb13u1
-RUN apt-get update \
- && apt-get install -y --no-install-recommends --only-upgrade libzstd1=1.5.7+dfsg-1+deb13u1 \
- && rm -rf /var/lib/apt/lists/*
 RUN groupadd --system --gid 10001 acr \
  && useradd --system --uid 10001 --gid acr --home-dir /nonexistent --shell /usr/sbin/nologin acr
 USER 10001:10001
