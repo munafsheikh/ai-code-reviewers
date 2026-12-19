@@ -32,7 +32,11 @@ def _candidate(tier: str, profile: dict, models: dict[str, ModelManifest], polic
     routing = profile.get("routing", {})
     if tier not in routing.get("tiers", []):
         return None, f"tier '{tier}' disabled by profile"
-    name = routing.get(f"{tier}_model", "")
+    return candidate_for(routing.get(f"{tier}_model", ""), tier, profile, models, policy)
+
+
+def candidate_for(name: str, tier: str, profile: dict, models: dict[str, ModelManifest], policy: dict) -> tuple[ModelManifest | None, str]:
+    """A named model, if the memory budget and the policy allow it."""
     if not name:
         return None, f"no {tier}_model configured"
     m = resolve_model(name, models, tier)

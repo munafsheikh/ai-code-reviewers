@@ -75,8 +75,18 @@ def cmd_review(args) -> int:
     except OSError as e:
         print(f"[acr] cannot read instructions: {e}", file=sys.stderr)
         return 2
+    from orchestrator.engine.classify import Classification
     from orchestrator.engine.confidence import ConfidenceError
 
+    classification = None
+    if args.classification:
+        try:
+            src = args.classification
+            raw = sys.stdin.read() if src == "-" else Path(src).read_text(encoding="utf-8")
+            classification = Classification.from_document(json.loads(raw), source=None if src == "-" else src)
+        except (OSError, ValueError) as e:  # JSONDecodeError is a ValueError
+            print(f"[acr] cannot read classification: {e}", file=sys.stderr)
+            return 2
     try:
         result = run_review(
             diff_text,
@@ -87,6 +97,7 @@ def cmd_review(args) -> int:
             audit=Audit(log_stream=sys.stderr if args.verbose else open(os.devnull, "w")),
             team_instructions=team,
             min_confidence=args.min_confidence,
+            classification=classification,
         )
     except ConfidenceError as e:
         print(f"[acr] {e}", file=sys.stderr)
@@ -116,6 +127,35 @@ def cmd_review(args) -> int:
     if g["status"] in msg:
         print(f"\n[acr] {msg[g['status']]}", file=sys.stderr)
     return g["exit_code"]
+
+
+def cmd_classify(args) -> int:
+    from orchestrator.engine.classify import run_classify
+
+    if args.model_host:
+        os.environ["ACR_MODEL_HOST"] = args.model_host
+    if args.skills:
+        os.environ["ACR_SKILLS"] = args.skills
+    try:
+        diff_text = _read_diff(args)
+    except (OSError, subprocess.CalledProcessError, ValueError) as e:
+        print(f"[acr] cannot read {'issue' if args.issue else 'diff'}: {e}", file=sys.stderr)
+        return 2
+    if args.model:
+        os.environ["ACR_CLASSIFIER_MODEL"] = args.model
+    doc = run_classify(diff_text, args.profile, audit=Audit(log_stream=sys.stderr if args.verbose else open(os.devnull, "w")))
+    errors = schema.validate(doc, schema.load("classification"))
+    if errors:  # never emit an unvalidated document
+        print("[acr] internal error: classification failed schema validation:\n  " + "\n  ".join(errors[:10]), file=sys.stderr)
+        return 2
+    text = json.dumps(doc, indent=2) + "\n"
+    if args.out and args.out != "-":
+        Path(args.out).write_text(text, encoding="utf-8")
+    else:
+        sys.stdout.write(text)
+    if doc["status"] != "applied":
+        print(f"[acr] classifier {doc['status']}: {doc['detail']} (the review keeps every category)", file=sys.stderr)
+    return 0
 
 
 def cmd_merge(args) -> int:
@@ -360,12 +400,34 @@ def build_parser() -> argparse.ArgumentParser:
         help="report and gate only findings at or above this confidence; overrides $ACR_MIN_CONFIDENCE and the policy's "
         "[gate] min_confidence (default low: everything)",
     )
+    r.add_argument(
+        "--classification",
+        metavar="FILE",
+        help="output of `acr classify` (or - for stdin): send each file only to the skills whose category it needs; "
+        "rules always run and `never_skip` categories are always reviewed",
+    )
     r.add_argument("--model", help="override the small-tier model (registry id or runtime ref)")
     r.add_argument("--model-host", help="model runtime base URL (default from profile / $ACR_MODEL_HOST)")
     r.add_argument("--revision", default=os.environ.get("ACR_REVISION"), help="source revision for traceability")
     r.add_argument("--repository", default=os.environ.get("ACR_REPOSITORY"), help="repository URI for traceability")
     r.add_argument("-v", "--verbose", action="store_true", help="structured recovery logs on stderr")
     r.set_defaults(func=cmd_review)
+
+    c = sub.add_parser("classify", help="label each changed file with the review categories it needs (classifier stage)")
+    c.add_argument("--diff", help="diff file, or - for stdin (default)")
+    c.add_argument("--git-range", help="classify `git diff RANGE`, e.g. origin/main...HEAD")
+    c.add_argument("--issue", help="classify a GitHub issue: JSON file or - for stdin")
+    c.add_argument("--repo", help="repository for --git-range (default: cwd)")
+    c.add_argument("--paths", nargs="*", help="limit --git-range to these pathspecs")
+    c.add_argument(
+        "--profile", default=os.environ.get("ACR_PROFILE", "balanced"), help="profile id or path (default: $ACR_PROFILE or balanced)"
+    )
+    c.add_argument("--skills", default=os.environ.get("ACR_SKILLS"), help="comma list of skill ids or globs (default $ACR_SKILLS)")
+    c.add_argument("--out", help="write the classification here (default: stdout)")
+    c.add_argument("--model", help="classifier model (registry id or runtime ref); default [classifier] model, else small_model")
+    c.add_argument("--model-host", help="model runtime base URL (default from profile / $ACR_MODEL_HOST)")
+    c.add_argument("-v", "--verbose", action="store_true", help="structured recovery logs on stderr")
+    c.set_defaults(func=cmd_classify)
 
     mg = sub.add_parser("merge", help="combine reviews of one change from parallel lanes into one result and gate")
     mg.add_argument("results", nargs="+", help="review.json files (one per lane)")

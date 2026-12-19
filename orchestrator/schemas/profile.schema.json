@@ -24,6 +24,16 @@
       "concurrency": {"type": "integer", "minimum": 1}}},
     "retry": {"type": "object", "required": ["attempts"], "properties": {"attempts": {"type": "integer", "minimum": 1}}},
     "circuit": {"type": "object", "required": ["failure_threshold", "cooldown_s"]},
-    "cache": {"type": "object", "required": ["enabled"]}
+    "cache": {"type": "object", "required": ["enabled"]},
+    "classifier": {
+      "type": "object",
+      "description": "The classifier stage (`acr classify`): the model that labels files and the categories it may never skip.",
+      "properties": {
+        "model": {"type": "string"},
+        "never_skip": {"type": "array", "items": {"type": "string"}},
+        "excerpt_lines": {"type": "integer", "minimum": 1},
+        "max_tokens": {"type": "integer", "minimum": 16}
+      }
+    }
   }
 }

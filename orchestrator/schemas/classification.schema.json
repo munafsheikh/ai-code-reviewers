@@ -1,0 +1,44 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "acr.classification/v1",
+  "title": "Classification",
+  "description": "Output of the classifier stage (`acr classify`), input to `acr review --classification`. Which review categories each changed file needs; `all` keeps every category.",
+  "type": "object",
+  "required": ["schema", "tool", "run", "status", "detail", "never_skip", "categories", "files"],
+  "properties": {
+    "schema": {"enum": ["acr.classification/v1"]},
+    "tool": {"type": "object", "required": ["name", "version"]},
+    "run": {
+      "type": "object",
+      "required": ["id", "started_at", "duration_ms", "profile", "model", "calls", "recovery_events"],
+      "properties": {
+        "id": {"type": "string"},
+        "started_at": {"type": "string"},
+        "duration_ms": {"type": "integer", "minimum": 0},
+        "profile": {"type": "string"},
+        "model": {"type": ["string", "null"]},
+        "calls": {"type": "object"},
+        "recovery_events": {"type": "array"}
+      }
+    },
+    "status": {
+      "description": "applied: the review narrows by `files`. failed or skipped: the review ignores `files` and keeps every category.",
+      "enum": ["applied", "failed", "skipped"]
+    },
+    "detail": {"type": ["string", "null"]},
+    "never_skip": {"type": "array", "items": {"type": "string"}},
+    "categories": {"type": "array", "items": {"type": "string"}},
+    "files": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "categories", "reason"],
+        "properties": {
+          "path": {"type": "string"},
+          "categories": {"type": ["array", "string"], "items": {"type": "string"}, "pattern": "^all$"},
+          "reason": {"type": "string"}
+        }
+      }
+    }
+  }
+}

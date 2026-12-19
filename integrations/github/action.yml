@@ -39,6 +39,11 @@ inputs:
   model:
     description: Small-tier model (registry id or runtime ref). Empty = profile default.
     default: ''
+  classify:
+    description: >-
+      Run the classifier stage first (acr classify): each file then goes only to the skills whose category it
+      needs. Rules always run and the never_skip categories (default security) are always reviewed.
+    default: 'false'
   pull-models:
     description: Runtime refs the review needs; pulled only if the runtime image does not already contain them
     default: qwen2.5-coder:1.5b
@@ -154,6 +159,7 @@ runs:
         HEAD_REF: ${{ inputs.head-ref || github.event.pull_request.head.sha || github.sha }}
         POLICY: ${{ inputs.policy }}
         MODEL: ${{ inputs.model }}
+        CLASSIFY: ${{ inputs.classify }}
         SKILLS: ${{ inputs.skills }}
         MIN_CONFIDENCE: ${{ inputs.min-confidence }}
         INSTRUCTIONS: ${{ inputs.instructions }}
@@ -183,6 +189,18 @@ runs:
           [ -n "$MODEL" ] && args+=(--model "$MODEL")
           [ -n "$SKILLS" ] && args+=(--skills "$SKILLS")
           [ -n "$MIN_CONFIDENCE" ] && args+=(--min-confidence "$MIN_CONFIDENCE")
+          cmounts=()
+          if [ "$CLASSIFY" = "true" ]; then  # classifier stage: its only output is the file the review reads
+            cargs=(classify --profile "$PROFILE" -v)
+            [ -n "$SKILLS" ] && cargs+=(--skills "$SKILLS")
+            docker run --rm -i "${net[@]}" --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+              --tmpfs /tmp -e ACR_MODEL_HOST=http://llm-runtime:11434 -e ACR_CACHE_DIR=/tmp/acr-cache \
+              ${LLM_MODEL:+-e LLM_MODEL="$LLM_MODEL"} "$IMAGE" "${cargs[@]}" \
+              < "$RUNNER_TEMP/acr.diff" > "$OUT/classification.json" 2>> "$OUT/review.log" \
+              || { echo "::error::classifier stage failed (exit $?)"; exit 2; }
+            cmounts=(-v "$PWD/$OUT/classification.json:/in/classification.json:ro")
+            args+=(--classification /in/classification.json)
+          fi
           # Added to any instructions baked into the image (/etc/acr/instructions.d), not instead of them.
           imounts=(); n=0
           for f in $INSTRUCTIONS; do
@@ -194,8 +212,8 @@ runs:
             --tmpfs /tmp -v "$PWD/$OUT:/out" -e ACR_MODEL_HOST=http://llm-runtime:11434 \
             -e ACR_CACHE_DIR=/tmp/acr-cache \
             -e ACR_RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
-            ${LLM_MODEL:+-e LLM_MODEL="$LLM_MODEL"} ${ACR_INSTRUCTIONS:+-e ACR_INSTRUCTIONS} "${imounts[@]}" \
-            "$IMAGE" "${args[@]}" < "$RUNNER_TEMP/acr.diff" 2> "$OUT/review.log"
+            ${LLM_MODEL:+-e LLM_MODEL="$LLM_MODEL"} ${ACR_INSTRUCTIONS:+-e ACR_INSTRUCTIONS} "${imounts[@]}" "${cmounts[@]}" \
+            "$IMAGE" "${args[@]}" < "$RUNNER_TEMP/acr.diff" 2>> "$OUT/review.log"
           code=$?
         fi
         cat "$OUT/review.log" >&2

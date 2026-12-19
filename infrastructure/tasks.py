@@ -184,7 +184,7 @@ def runtime(a):
 
 @task("images", "build every Python image locally as acr-<target>:local")
 def images(a):
-    for t in ("base", "reviewer", "toolbox", "fake-runtime"):
+    for t in ("base", "reviewer", "classifier", "toolbox", "fake-runtime"):
         sh("docker", "build", "-q", "-f", DOCKERFILE, "--target", t, "-t", f"acr-{t}:local", ".")
 
 

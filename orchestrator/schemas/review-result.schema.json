@@ -288,6 +288,44 @@
         "merged_at": {
           "type": "string"
         },
+        "classification": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "The classification that narrowed the model review (`--classification`); null when none was given.",
+          "required": [
+            "status",
+            "source",
+            "never_skip",
+            "dropped_pairs"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "applied",
+                "failed",
+                "skipped"
+              ]
+            },
+            "source": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "never_skip": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "dropped_pairs": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
         "confidence": {
           "type": "object",
           "description": "Minimum confidence in force: findings below it were left out and could not block.",

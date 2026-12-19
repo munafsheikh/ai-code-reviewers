@@ -26,6 +26,14 @@ def _finding(d: dict) -> Finding:
     return Finding(location=loc, **{k: v for k, v in d.items() if k in names})
 
 
+def _classification(runs: list[dict]) -> dict | None:
+    """Lanes reviewed one change with one classification: keep it, add up what each lane dropped."""
+    given = [x["classification"] for x in runs if x.get("classification")]
+    if not given:
+        return None
+    return {**given[0], "dropped_pairs": sum(c["dropped_pairs"] for c in given)}
+
+
 def _union(items: list[dict], key: str) -> list[dict]:
     seen, out = set(), []
     for it in items:
@@ -102,6 +110,7 @@ def merge_results(
         infrastructure_errors=infra,
         instructions=_union([i for x in runs for i in x.get("instructions") or []], "sha256"),
         coverage=cov,
+        classification=_classification(runs),
         confidence=confidence.record(min_conf, source, [f["severity"] for f in newly_hidden], earlier),
         recovery_events=[e for x in runs for e in x["recovery_events"]],
         lanes=[

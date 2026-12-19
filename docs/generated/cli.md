@@ -10,6 +10,8 @@ Offline, model-agnostic AI code review.
 positional arguments:
   COMMAND
     review    review a unified diff or a GitHub issue
+    classify  label each changed file with the review categories it needs
+              (classifier stage)
     merge     combine reviews of one change from parallel lanes into one
               result and gate
     validate  validate manifests, schemas, rule examples, permissions,
@@ -35,9 +37,9 @@ usage: acr review [-h] [--diff DIFF] [--git-range GIT_RANGE] [--issue ISSUE]
                   [--policy POLICY] [--format FORMAT] [--out-dir OUT_DIR]
                   [--stdout {json,sarif,markdown,legacy}]
                   [--instructions FILE] [--skills SKILLS]
-                  [--min-confidence {low,medium,high}] [--model MODEL]
-                  [--model-host MODEL_HOST] [--revision REVISION]
-                  [--repository REPOSITORY] [-v]
+                  [--min-confidence {low,medium,high}] [--classification FILE]
+                  [--model MODEL] [--model-host MODEL_HOST]
+                  [--revision REVISION] [--repository REPOSITORY] [-v]
 
 options:
   -h, --help            show this help message and exit
@@ -65,6 +67,11 @@ options:
                         confidence; overrides $ACR_MIN_CONFIDENCE and the
                         policy's [gate] min_confidence (default low:
                         everything)
+  --classification FILE
+                        output of `acr classify` (or - for stdin): send each
+                        file only to the skills whose category it needs; rules
+                        always run and `never_skip` categories are always
+                        reviewed
   --model MODEL         override the small-tier model (registry id or runtime
                         ref)
   --model-host MODEL_HOST
@@ -73,6 +80,33 @@ options:
   --revision REVISION   source revision for traceability
   --repository REPOSITORY
                         repository URI for traceability
+  -v, --verbose         structured recovery logs on stderr
+```
+
+## `acr classify`
+
+```text
+usage: acr classify [-h] [--diff DIFF] [--git-range GIT_RANGE] [--issue ISSUE]
+                    [--repo REPO] [--paths [PATHS ...]] [--profile PROFILE]
+                    [--skills SKILLS] [--out OUT] [--model MODEL]
+                    [--model-host MODEL_HOST] [-v]
+
+options:
+  -h, --help            show this help message and exit
+  --diff DIFF           diff file, or - for stdin (default)
+  --git-range GIT_RANGE
+                        classify `git diff RANGE`, e.g. origin/main...HEAD
+  --issue ISSUE         classify a GitHub issue: JSON file or - for stdin
+  --repo REPO           repository for --git-range (default: cwd)
+  --paths [PATHS ...]   limit --git-range to these pathspecs
+  --profile PROFILE     profile id or path (default: $ACR_PROFILE or balanced)
+  --skills SKILLS       comma list of skill ids or globs (default $ACR_SKILLS)
+  --out OUT             write the classification here (default: stdout)
+  --model MODEL         classifier model (registry id or runtime ref); default
+                        [classifier] model, else small_model
+  --model-host MODEL_HOST
+                        model runtime base URL (default from profile /
+                        $ACR_MODEL_HOST)
   -v, --verbose         structured recovery logs on stderr
 ```
 

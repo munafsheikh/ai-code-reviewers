@@ -10,6 +10,7 @@
 | `ACR_MODEL_HOST` | `(from profile)` | Model runtime base URL, e.g. http://llm-runtime:11434. |
 | `ACR_SMALL_MODEL` | `(from profile)` | Small-tier model (registry id or runtime ref). |
 | `ACR_LARGE_MODEL` | `(from profile)` | Large-tier model. |
+| `ACR_CLASSIFIER_MODEL` | `(from profile)` | Classifier model for `acr classify` (default: the profile's `[classifier] model`, else its small model). |
 | `ACR_MEMORY_BUDGET_MB` | `(from profile)` | Override the profile's model memory budget (router refuses models that need more). |
 | `ACR_WRAPPER` | `(from profile)` | Wrapper id: ollama, llama-cpp, cli, example-echo. |
 | `ACR_MIN_CONFIDENCE` | `(from policy; low)` | Report and gate only findings at or above this confidence (low, medium, high). `--min-confidence` overrides it; it overrides the policy's `[gate] min_confidence`. |

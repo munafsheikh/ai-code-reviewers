@@ -32,6 +32,7 @@ flowchart LR
 | T9 | Container escape / host impact (E) | uid 10001, read-only rootfs, `cap_drop: ALL`, `no-new-privileges`, loopback-only port, resource limits | `tests/end-to-end/compose_e2e.sh` |
 | T10 | Supply chain (T) | Stdlib-only runtime; actions pinned by SHA, images by digest (`check_pins.py`); SBOM + SBOM diff; trivy gate; cosign keyless signing; Dependabot | `security.yml`, `release.yml` |
 | T11 | Silent weakening of gates (R) | Baseline/trivy exceptions need reason, owner, expiry; expired ones fail `check_exceptions.py`; CODEOWNERS on `policies/` and fixtures; fixture checksums | `validate`, `scheduled.yml` |
+| T13 | Prompt injection makes the classifier stage wave a file past the model review (T) | The classification can only narrow the model review: rules always run, `never_skip` categories (default `security`) are always reviewed, unknown paths or labels and any failure keep every category, coverage reports only what a model examined, and an invalid classification file exits 2 | `test_classification_narrows_the_review_but_never_security_or_rules`, `test_invalid_documents_are_refused`, `test_cli_refuses_an_invalid_classification` |
 | T12 | Corrupted cache returns attacker content (T) | Content-addressed, sha256-verified entries; atomic writes; corrupt entries evicted | `test_cache_roundtrip_and_corruption_self_heals` |
 
 ## Residual risks

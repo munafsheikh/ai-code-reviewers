@@ -15,6 +15,7 @@ from orchestrator.contracts import RESULT_SCHEMA, SEVERITIES, AdapterError, Find
 from orchestrator.engine import artifact, confidence, coverage, gate, instructions, links, parse, prompt
 from orchestrator.engine import diff as diffmod
 from orchestrator.engine.adapters import load_adapter
+from orchestrator.engine.classify import Classification
 from orchestrator.engine.rules import run_companions, run_expectations, run_rules
 from orchestrator.recovery.audit import Audit
 from orchestrator.recovery.cache import CompletionCache, key_for
@@ -38,6 +39,8 @@ class ReviewContext:
         c = profile.get("cache", {})
         self.cache = CompletionCache(c.get("dir", ".acr-cache"), audit, enabled=bool(c.get("enabled", True)))
         self.instructions = instructions.Instructions()
+        self.classification = Classification()
+        self.dropped_pairs = 0
 
 
 def _breaker(ctx: ReviewContext, adapter: ModelAdapter) -> CircuitBreaker:
@@ -141,19 +144,41 @@ def _model_findings(
     ctx: ReviewContext, adapter: ModelAdapter, route: router.Route, files: list[diffmod.FileDiff], digest: str | None, skipped: list[str]
 ) -> list[Finding]:
     gen = ctx.profile.get("generation", {})
-    relevant = [f for f in files if any(f.matches(s.file_globs, s.languages, s.exclude_globs) for s in route.skills)]
+    allows = ctx.classification.allows
+
+    def wanted(f: diffmod.FileDiff, s: cfg.Skill) -> bool:
+        return f.matches(s.file_globs, s.languages, s.exclude_globs) and allows(f.path, s.category)
+
+    if ctx.classification.active:  # pairs the classifier kept away from the model
+        ctx.dropped_pairs += sum(
+            1 for f in files for s in route.skills if f.matches(s.file_globs, s.languages, s.exclude_globs) and not wanted(f, s)
+        )
+    relevant = [f for f in files if any(wanted(f, s) for s in route.skills)]
     max_chars = int(ctx.profile.get("budget", {}).get("max_diff_chars", 24000))
-    chunks, too_big = diffmod.chunk(relevant, max_chars)
-    skipped.extend(p for p in too_big if p not in skipped)
+    # Without a classification every file goes to every skill of the route. With one, files are
+    # batched only with files that need the same skills, so a request never carries a dropped pair.
+    groups: dict[tuple[str, ...], list[diffmod.FileDiff]] = {}
+    for f in relevant:
+        key = tuple(s.id for s in route.skills if wanted(f, s)) if ctx.classification.active else ()
+        groups.setdefault(key, []).append(f)
+    chunks: list[list[diffmod.FileDiff]] = []
+    chunk_skills: list[list[cfg.Skill]] = []
+    for key, group in groups.items():
+        cs, too_big = diffmod.chunk(group, max_chars)
+        skipped.extend(p for p in too_big if p not in skipped)
+        chunks += cs
+        chunk_skills += [[s for s in route.skills if s.id in key] if ctx.classification.active else route.skills] * len(cs)
     if len(chunks) > ctx.max_calls - ctx.calls["total"]:
         dropped = chunks[max(0, ctx.max_calls - ctx.calls["total"]) :]
         ctx.audit.record("budget_limited", tier=route.tier, dropped_chunks=len(dropped))
         skipped.extend(f.path for c in dropped for f in c)
         chunks = chunks[: max(0, ctx.max_calls - ctx.calls["total"])]
+        chunk_skills = chunk_skills[: len(chunks)]
     m = route.model
 
-    def one(chunk: list[diffmod.FileDiff]) -> list[Finding]:
-        system, user = prompt.build(route.skills, diffmod.render(chunk), ctx.instructions.text)
+    def one(work: tuple[list[diffmod.FileDiff], list[cfg.Skill]]) -> list[Finding]:
+        chunk, skills = work
+        system, user = prompt.build(skills, diffmod.render(chunk), ctx.instructions.text)
         req = GenerationRequest(
             model=m.ref_for(ctx.profile.get("runtime", {}).get("wrapper", "ollama")),
             prompt=user,
@@ -172,7 +197,7 @@ def _model_findings(
             ctx.infra_errors.append(f"{m.ref}: {e}")
             ctx.audit.record("chunk_skipped_model_failure", model=m.ref, files=[f.path for f in chunk])
             return []
-        found, stats = parse.to_findings(text, route.skills, chunk, m.id)
+        found, stats = parse.to_findings(text, skills, chunk, m.id)
         ctx.parse_stats.append({"model": m.id, **stats})
         # Visible in CI logs (-v): what the model actually contributed for this chunk.
         ctx.audit.record(
@@ -186,7 +211,7 @@ def _model_findings(
 
     workers = max(1, int(ctx.profile.get("budget", {}).get("concurrency", 1)))
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        return [f for batch in pool.map(one, chunks) for f in batch]
+        return [f for batch in pool.map(one, zip(chunks, chunk_skills, strict=True)) for f in batch]
 
 
 def merge(findings: list[Finding]) -> list[Finding]:
@@ -218,6 +243,7 @@ def run_review(
     root: Path | None = None,
     team_instructions: instructions.Instructions | None = None,
     min_confidence: str | None = None,
+    classification: Classification | None = None,
 ) -> dict[str, Any]:
     root = root or cfg.home()
     audit = audit or Audit()
@@ -227,6 +253,8 @@ def run_review(
     policy = cfg.load_policy(policy_name or profile.get("policy", "default"), root)
     ctx = ReviewContext(profile, policy, audit, root)
     ctx.instructions = team_instructions if team_instructions is not None else instructions.load()
+    if classification is not None:
+        ctx.classification = classification
     all_skills = cfg.load_skills(root)
     skills = cfg.select_skills(profile.get("skills", ["*"]), all_skills)
     models = cfg.load_models(root)
@@ -267,7 +295,7 @@ def run_review(
         for f in findings:  # place findings inside lifecycle artifacts by section
             if artifact.is_artifact(f.location.path) and f.location.path in by_path:
                 f.location.anchor = artifact.anchor(by_path[f.location.path].added, f.location.start_line)
-    cov = coverage.compute(skills, files, model_backed)
+    cov = coverage.compute(skills, files, model_backed, ctx.classification.allows)
     baseline_file = policy.get("baseline", {}).get("file")
     gate.apply_baseline(findings, gate.load_baseline(root / baseline_file if baseline_file else None), audit)
     g = gate.evaluate(findings, policy, ctx.infra_errors, cov["uncovered"] if cov else None)
@@ -312,6 +340,7 @@ def run_review(
             "infrastructure_errors": ctx.infra_errors,
             "instructions": ctx.instructions.sources,
             "coverage": cov,
+            "classification": ctx.classification.summary(ctx.dropped_pairs) if classification is not None else None,
             "confidence": confidence.record(min_conf, min_conf_source, [f.severity for f in hidden]),
             "recovery_events": audit.events,
             "links": {

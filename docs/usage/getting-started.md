@@ -9,6 +9,7 @@ needed once the images are on the machine.
 | Image | What it is | Use it to |
 |---|---|---|
 | `munafsheikh/ai-code-reviewers:0.11.1` | The reviewer: CLI, HTTP service, rules, skills, policies | Review a diff, run the service, gate CI |
+| `munafsheikh/ai-code-reviewers-classifier:0.11.1` | The classifier stage: labels each changed file with the review categories it needs | Spend the model budget on the files that need it ([classifier stage](customize.md#classifier-stage)) |
 | `munafsheikh/ai-code-reviewers-runtime:0.11.1` | Ollama (CPU build) with `qwen2.5-coder:1.5b` baked in | Give the reviewer a local model; never downloads at run time |
 | `munafsheikh/ai-code-reviewers-base:0.11.1` | Python slim + non-root user, shared by the others | Build your own images on the same layers |
 | `munafsheikh/ai-code-reviewers-toolbox:0.11.1` | Pinned development tooling | Contribute to this project (the `dev` Compose service) |

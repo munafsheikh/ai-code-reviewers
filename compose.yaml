@@ -3,6 +3,7 @@
 #   docker compose --profile test up -d --build    reviewer + deterministic fake runtime, no weights
 #   docker compose down                            stop and remove containers (volumes are kept)
 #   docker compose run --rm dev <task>             development and CI tasks (`help` lists them)
+#   docker compose run --rm -T classifier < x.diff  classifier stage: which categories each file needs
 name: ai-code-reviewers
 
 x-hardening: &hardening
@@ -78,6 +79,31 @@ services:
     deploy:
       resources:
         limits: {cpus: "${LLM_CPUS:-4.0}", memory: "${LLM_MEMORY:-6g}"}
+
+  classifier:
+    # Drop-in classifier stage: reads a diff on stdin, writes acr.classification/v1 on stdout.
+    # A run-once tool, so its own profile keeps `up` from starting it; `run` names it directly:
+    #   docker compose run --rm -T classifier < change.diff > classification.json
+    <<: *hardening
+    profiles: ["classifier"]
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile
+      target: classifier
+      args:
+        VERSION: ${ACR_VERSION:-0.0.0-dev}
+    image: ${ACR_CLASSIFIER_IMAGE:-acr-classifier:local}
+    environment:
+      ACR_MODEL_HOST: ${ACR_MODEL_HOST:-http://llm-runtime:11434}
+      ACR_SMALL_MODEL: ${ACR_SMALL_MODEL:-qwen2.5-coder-1.5b}
+      ACR_CLASSIFIER_MODEL: ${ACR_CLASSIFIER_MODEL:-}
+      ACR_PROFILE: ${ACR_PROFILE:-balanced}
+    volumes:
+      - acr-cache:/var/cache/acr
+    networks: [backend]                             # internal only: talks to the model runtime, nothing else
+    deploy:
+      resources:
+        limits: {cpus: "${ACR_CPUS:-1.0}", memory: "${ACR_MEMORY:-512m}"}
 
   fake-runtime:
     <<: *hardening
