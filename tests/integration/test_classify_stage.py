@@ -106,3 +106,21 @@ def test_cli_refuses_an_invalid_classification(tmp_path):
     bad.write_text('{"schema": "nope"}')
     r = _acr("review", "--classification", str(bad), stdin=fixture_diff(DIFF), env=os.environ.copy())
     assert r.returncode == 2 and "invalid classification" in r.stderr
+
+
+def test_files_with_different_labels_never_share_a_request(runtime, monkeypatch, tmp_path):
+    one = fixture_diff("python-unsafe")
+    two = one.replace("svc/jobs.py", "svc/other.py")
+    labels = {"files": [{"path": "svc/jobs.py", "categories": ["performance"]}, {"path": "svc/other.py", "categories": []}]}
+    monkeypatch.setenv("FAKE_RESPONSE_TEXT", json.dumps(labels))
+    doc = run_classify(one + two, "balanced")
+    assert doc["status"] == "applied"
+    record = tmp_path / "wire.jsonl"
+    monkeypatch.setenv("FAKE_RECORD_FILE", str(record))
+    monkeypatch.delenv("FAKE_RESPONSE_TEXT")
+    run_review(one + two, "balanced", classification=Classification.from_document(doc))
+    prompts = {("svc/jobs.py" in p, "svc/other.py" in p): p for p in _review_prompts(record)}
+    assert set(prompts) == {(True, False), (False, True)}  # one request per label set
+    jobs, other = prompts[(True, False)], prompts[(False, True)]
+    assert "Skill `performance." in jobs and "Skill `security." in jobs and "Skill `code-quality." not in jobs
+    assert "Skill `security." in other and "Skill `performance." not in other

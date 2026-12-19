@@ -155,8 +155,19 @@ def _model_findings(
         )
     relevant = [f for f in files if any(wanted(f, s) for s in route.skills)]
     max_chars = int(ctx.profile.get("budget", {}).get("max_diff_chars", 24000))
-    chunks, too_big = diffmod.chunk(relevant, max_chars)
-    skipped.extend(p for p in too_big if p not in skipped)
+    # Without a classification every file goes to every skill of the route. With one, files are
+    # batched only with files that need the same skills, so a request never carries a dropped pair.
+    groups: dict[tuple[str, ...], list[diffmod.FileDiff]] = {}
+    for f in relevant:
+        key = tuple(s.id for s in route.skills if wanted(f, s)) if ctx.classification.active else ()
+        groups.setdefault(key, []).append(f)
+    chunks: list[list[diffmod.FileDiff]] = []
+    chunk_skills: list[list[cfg.Skill]] = []
+    for key, group in groups.items():
+        cs, too_big = diffmod.chunk(group, max_chars)
+        skipped.extend(p for p in too_big if p not in skipped)
+        chunks += cs
+        chunk_skills += [[s for s in route.skills if s.id in key] if ctx.classification.active else route.skills] * len(cs)
     if len(chunks) > ctx.max_calls - ctx.calls["total"]:
         dropped = chunks[max(0, ctx.max_calls - ctx.calls["total"]) :]
         ctx.audit.record("budget_limited", tier=route.tier, dropped_chunks=len(dropped))
@@ -164,9 +175,8 @@ def _model_findings(
         chunks = chunks[: max(0, ctx.max_calls - ctx.calls["total"])]
     m = route.model
 
-    def one(chunk: list[diffmod.FileDiff]) -> list[Finding]:
-        # Narrowed by a classification: only the skills some file in this chunk still needs.
-        skills = [s for s in route.skills if any(wanted(f, s) for f in chunk)] if ctx.classification.active else route.skills
+    def one(work: tuple[list[diffmod.FileDiff], list[cfg.Skill]]) -> list[Finding]:
+        chunk, skills = work
         system, user = prompt.build(skills, diffmod.render(chunk), ctx.instructions.text)
         req = GenerationRequest(
             model=m.ref_for(ctx.profile.get("runtime", {}).get("wrapper", "ollama")),
@@ -186,7 +196,7 @@ def _model_findings(
             ctx.infra_errors.append(f"{m.ref}: {e}")
             ctx.audit.record("chunk_skipped_model_failure", model=m.ref, files=[f.path for f in chunk])
             return []
-        found, stats = parse.to_findings(text, route.skills, chunk, m.id)
+        found, stats = parse.to_findings(text, skills, chunk, m.id)
         ctx.parse_stats.append({"model": m.id, **stats})
         # Visible in CI logs (-v): what the model actually contributed for this chunk.
         ctx.audit.record(
@@ -200,7 +210,7 @@ def _model_findings(
 
     workers = max(1, int(ctx.profile.get("budget", {}).get("concurrency", 1)))
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        return [f for batch in pool.map(one, chunks) for f in batch]
+        return [f for batch in pool.map(one, zip(chunks, chunk_skills, strict=False)) for f in batch]
 
 
 def merge(findings: list[Finding]) -> list[Finding]:

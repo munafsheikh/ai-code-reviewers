@@ -128,10 +128,17 @@ def parse(text: str, paths: list[str], categories: set[str]) -> tuple[dict[str, 
     for e in entries:
         if not isinstance(e, dict) or not isinstance(e.get("path"), str) or not isinstance(e.get("categories"), list):
             continue
-        path = e["path"].strip().removeprefix("b/")
+        path = e["path"].strip()
+        if path not in decided:  # exact path first; the diff prefix only as a fallback
+            path = path.removeprefix("b/")
         if path not in decided:
             continue
-        named = {c.strip().lower() for c in e["categories"] if isinstance(c, str)}
+        labels = e["categories"]
+        if not all(isinstance(c, str) for c in labels):  # malformed output is never a decision
+            kept_all.add(path)
+            reasons[path] = "malformed category list: kept all"
+            continue
+        named = {c.strip().lower() for c in labels}
         if named - categories:  # the classifier misread the task for this file: keep everything
             kept_all.add(path)
             reasons[path] = f"unknown category {sorted(named - categories)}: kept all"

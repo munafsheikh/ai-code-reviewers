@@ -43,6 +43,20 @@ def test_repeated_entries_are_merged():
     assert _parse({"files": entries})[0]["src/A.java"] == {"performance", "security"}
 
 
+@pytest.mark.parametrize("labels", [[None, 42], [{"name": "performance"}], ["performance", 1]])
+def test_malformed_labels_keep_every_category(labels):
+    decided, reasons = _parse({"files": [{"path": "src/A.java", "categories": labels}]})
+    assert decided["src/A.java"] is None and reasons["src/A.java"] == "malformed category list: kept all"
+
+
+def test_exact_path_wins_over_the_diff_prefix():
+    paths = ["a.py", "b/a.py"]
+    decided, _ = classify.parse(json.dumps({"files": [{"path": "b/a.py", "categories": []}]}), paths, CATS)
+    assert decided == {"a.py": None, "b/a.py": set()}
+    decided, _ = classify.parse(json.dumps({"files": [{"path": "b/a.py", "categories": []}]}), ["a.py"], CATS)
+    assert decided == {"a.py": set()}  # no exact match: the prefix is a diff artefact
+
+
 @pytest.mark.parametrize(
     "entry",
     [
