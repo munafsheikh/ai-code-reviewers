@@ -1,0 +1,21 @@
+description = "README edit only: docs-only, nothing else required."
+diff = '''diff --git a/README.md b/README.md
+--- a/README.md
++++ b/README.md
+@@ -1,2 +1,2 @@
+ # Service
+-Old intro.
++New intro.
+'''
+[expect]
+"docs-changes.docs_changed" = true
+"docs-changes.docs_only" = true
+"docs-changes.api_docs_changed" = false
+"docs-changes.changelog_changed" = false
+"db-changes.db_change" = false
+"db-changes.migration_changed" = false
+"db-changes.db_impact" = "none"
+"ticket-changes.ticket_changed" = false
+"coverage-change.tests_changed" = false
+"coverage-change.source_without_tests" = false
+"coverage-change.coverage_dropped" = false

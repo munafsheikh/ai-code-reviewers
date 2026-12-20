@@ -4,6 +4,9 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Added
+- Change classifier suite, a drop-in container of the review suite. `acr classifiers run` (image `ai-code-reviewers-change-classifiers`) labels a change and writes `acr.labels/v1`, with evidence for every label. Classifiers are manifests in `classifiers/<id>/classifier.toml`, so a drop-in directory can add or replace them. The first five: `docs-changes`, `ticket-changes` (prototype: Markdown tickets under `docs/`), `db-changes` (migrations, DDL, ORM mappings, `none`/`additive`/`destructive`), `coverage-change` (tests changed or removed, source without tests, and the line-coverage delta between two Cobertura, JaCoCo, LCOV, coverage.py or istanbul reports), and the `selector`, which decides which classifiers a change needs. All are rules, with no model. Each label declares its value on failure, which always errs towards more scrutiny: a failed DB classifier reports a destructive DB change, and missing coverage reports give `unknown`, never "not dropped". `acr classifiers bench --gate` checks the fixtures in `benchmarks/classifiers/` and is part of `bench-gate`.
+
 ## [0.12.0] - 2026-12-19
 
 ### Added

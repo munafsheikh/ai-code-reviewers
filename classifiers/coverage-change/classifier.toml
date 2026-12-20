@@ -1,0 +1,78 @@
+id = "coverage-change"
+version = "1.0.0"
+interface = "acr.classifier/v1"
+description = "Test and coverage changes: which tests changed, source changed without tests, and the line-coverage delta between two reports (Cobertura or JaCoCo XML, LCOV, coverage.py or istanbul JSON)."
+decided_by = "rules+engine"
+engine = "coverage-delta"
+inputs = ["diff", "coverage"]
+
+[when]
+paths = ["*.java", "*.kt", "*.scala", "*.py", "*.js", "*.jsx", "*.mjs", "*.cjs", "*.ts", "*.tsx", "*.go", "*.cs", "*.rb", "*.rs", "*.php", "*.swift", "*.c", "*.cc", "*.cpp", "*.h"]
+
+[params]
+tolerance = 0.0   # percentage points the coverage may fall before coverage_dropped is true
+source_globs = ["*.java", "*.kt", "*.scala", "*.py", "*.js", "*.jsx", "*.mjs", "*.cjs", "*.ts", "*.tsx", "*.go", "*.cs", "*.rb", "*.rs", "*.php", "*.swift", "*.c", "*.cc", "*.cpp", "*.h"]
+test_globs = ["*src/test/*", "*/tests/*", "tests/*", "*/test/*", "test/*", "*__tests__/*", "*Test.java", "*Tests.java", "*IT.java", "*Test.kt", "test_*.py", "*_test.py", "*_test.go", "*.test.*", "*.spec.*", "*Tests.cs", "*_spec.rb"]
+
+[labels.tests_changed]
+type = "bool"
+description = "A test file was added, edited or renamed."
+default = false
+on_failure = true
+
+[labels.tests_removed]
+type = "bool"
+description = "A test file was deleted, or a test case or assertion line was removed."
+default = false
+on_failure = true
+
+[labels.source_without_tests]
+type = "bool"
+description = "Source code changed and no test file changed."
+default = false
+on_failure = true
+
+[labels.coverage_before]
+type = "number"
+description = "Line coverage (%) of the base report; absent without reports."
+
+[labels.coverage_after]
+type = "number"
+description = "Line coverage (%) of the head report; absent without reports."
+
+[labels.coverage_delta]
+type = "number"
+description = "coverage_after - coverage_before, in percentage points."
+
+[labels.coverage_dropped]
+type = "bool"
+description = "Coverage fell by more than `tolerance`. unknown without two readable reports: never reported as not dropped."
+default = false
+on_failure = "unknown"
+
+[[rules]]
+id = "COV-001"
+label = "tests_changed"
+title = "Test file changed"
+status = ["added", "modified", "renamed"]
+paths = ["*src/test/*", "*/tests/*", "tests/*", "*/test/*", "test/*", "*__tests__/*", "*Test.java", "*Tests.java", "*IT.java", "*Test.kt", "test_*.py", "*_test.py", "*_test.go", "*.test.*", "*.spec.*", "*Tests.cs", "*_spec.rb"]
+examples.paths = ["src/test/java/app/UserTest.java", "tests/unit/test_api.py", "web/app.spec.ts", "pkg/api_test.go"]
+examples.not_paths = ["src/main/java/app/User.java", "app/api.py", "contest.py"]
+
+[[rules]]
+id = "COV-002"
+label = "tests_removed"
+title = "Test file deleted"
+status = ["deleted"]
+paths = ["*src/test/*", "*/tests/*", "tests/*", "*/test/*", "test/*", "*__tests__/*", "*Test.java", "*Tests.java", "*IT.java", "*Test.kt", "test_*.py", "*_test.py", "*_test.go", "*.test.*", "*.spec.*", "*Tests.cs", "*_spec.rb"]
+examples.paths = ["tests/test_api.py"]
+examples.not_paths = ["app/api.py"]
+
+[[rules]]
+id = "COV-003"
+label = "tests_removed"
+title = "Test case or assertion removed"
+paths = ["*src/test/*", "*/tests/*", "tests/*", "*/test/*", "test/*", "*__tests__/*", "*Test.java", "*Tests.java", "*IT.java", "*Test.kt", "test_*.py", "*_test.py", "*_test.go", "*.test.*", "*.spec.*", "*Tests.cs", "*_spec.rb"]
+removed = '''@(?:Test|ParameterizedTest|RepeatedTest)\b|\bdef test_\w+|\bfunc Test\w+|\b(?:it|test)\s*\(\s*['"`]|\bassert\w*\b|\bexpect\s*\(|\[(?:Fact|Theory|Test)\]'''
+examples.match = ["    @Test", "def test_login(client):", "    assertEquals(1, x);", "  it('renders', () => {", "    expect(x).toBe(1)", "func TestParse(t *testing.T) {"]
+examples.no_match = ["    int x = 1;", "import os"]

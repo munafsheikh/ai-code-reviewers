@@ -1,0 +1,13 @@
+description = "An existing migration is edited: it may already have run."
+diff = '''diff --git a/db/migration/V1__init.sql b/db/migration/V1__init.sql
+--- a/db/migration/V1__init.sql
++++ b/db/migration/V1__init.sql
+@@ -1,2 +1,2 @@
+ CREATE TABLE users (id bigint primary key);
+-CREATE TABLE audit (id bigint);
++CREATE TABLE audit (id bigint, at timestamp);
+'''
+[expect]
+"db-changes.db_change" = true
+"db-changes.migration_changed" = true
+"db-changes.db_impact" = "destructive"

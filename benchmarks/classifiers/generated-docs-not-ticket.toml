@@ -1,0 +1,12 @@
+description = "Generated reference docs are documentation, not tickets."
+diff = '''diff --git a/docs/generated/cli.md b/docs/generated/cli.md
+--- a/docs/generated/cli.md
++++ b/docs/generated/cli.md
+@@ -1 +1 @@
+-The CLI MUST be run in a container.
++The CLI SHOULD be run in a container.
+'''
+[expect]
+"ticket-changes.ticket_changed" = false
+"ticket-changes.acceptance_criteria_changed" = false
+"docs-changes.docs_changed" = true

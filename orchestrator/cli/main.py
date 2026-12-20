@@ -158,6 +158,64 @@ def cmd_classify(args) -> int:
     return 0
 
 
+def cmd_classifiers_run(args) -> int:
+    from orchestrator.engine.classifiers import run_suite
+
+    try:
+        diff_text = _read_diff(args)
+        inputs = {}
+        if bool(args.coverage_before) != bool(args.coverage_after):
+            raise ValueError("--coverage-before and --coverage-after go together")
+        if args.coverage_before:
+            inputs["coverage_before"] = Path(args.coverage_before).read_text(encoding="utf-8", errors="replace")
+            inputs["coverage_after"] = Path(args.coverage_after).read_text(encoding="utf-8", errors="replace")
+    except (OSError, subprocess.CalledProcessError, ValueError) as e:
+        print(f"[acr] cannot read input: {e}", file=sys.stderr)
+        return 2
+    only = [x.strip() for x in args.only.split(",") if x.strip()] if args.only else None
+    try:
+        doc = run_suite(diff_text, inputs, only=only, audit=Audit(log_stream=sys.stderr if args.verbose else open(os.devnull, "w")))
+    except ValueError as e:
+        print(f"[acr] {e}", file=sys.stderr)
+        return 2
+    errors = schema.validate(doc, schema.load("labels"))
+    if errors:  # never emit an unvalidated document
+        print("[acr] internal error: labels failed schema validation:\n  " + "\n  ".join(errors[:10]), file=sys.stderr)
+        return 2
+    text = json.dumps(doc, indent=2) + "\n"
+    if args.out and args.out != "-":
+        Path(args.out).write_text(text, encoding="utf-8")
+    else:
+        sys.stdout.write(text)
+    for r in doc["classifiers"]:
+        if r["status"] == "failed" or r["detail"] and r["status"] == "ok":
+            print(f"[acr] {r['id']} {r['status']}: {r['detail']}", file=sys.stderr)
+    return 0
+
+
+def cmd_classifiers_list(args) -> int:
+    from orchestrator.engine.classifiers import load
+
+    for c in load().values():
+        print(f"{c.id:18} {c.version:7} {c.decided_by:13} {', '.join(c.labels) or '-'}")
+    return 0
+
+
+def cmd_classifiers_bench(args) -> int:
+    from orchestrator.evaluation import classifier_bench
+
+    result = classifier_bench.run(Path(args.cases) if args.cases else None)
+    text = json.dumps(result, indent=2) + "\n"
+    if args.out:
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.out).write_text(text, encoding="utf-8")
+    print(classifier_bench.summary(result))
+    if args.gate and not result["gate"]["passed"]:
+        print("[acr] classifier bench gate FAILED:\n  " + "\n  ".join(result["gate"]["failures"]), file=sys.stderr)
+        return 1
+    return 0
+
+
 def cmd_merge(args) -> int:
     from orchestrator.engine.merge import merge_results
 
@@ -428,6 +486,28 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--model-host", help="model runtime base URL (default from profile / $ACR_MODEL_HOST)")
     c.add_argument("-v", "--verbose", action="store_true", help="structured recovery logs on stderr")
     c.set_defaults(func=cmd_classify)
+
+    cs = sub.add_parser("classifiers", help="change classifier suite: label a change (docs, tickets, DB, coverage, ...)")
+    csub = cs.add_subparsers(dest="action", required=True)
+    cr = csub.add_parser("run", help="run the required classifiers over a change and write acr.labels/v1")
+    cr.add_argument("--diff", help="diff file, or - for stdin (default)")
+    cr.add_argument("--git-range", help="classify `git diff RANGE`, e.g. origin/main...HEAD")
+    cr.add_argument("--issue", help="classify a GitHub issue: JSON file or - for stdin")
+    cr.add_argument("--repo", help="repository for --git-range (default: cwd)")
+    cr.add_argument("--paths", nargs="*", help="limit --git-range to these pathspecs")
+    cr.add_argument("--coverage-before", help="coverage report of the base (Cobertura/JaCoCo XML, LCOV, coverage.py/istanbul JSON)")
+    cr.add_argument("--coverage-after", help="coverage report of the change, same formats")
+    cr.add_argument("--only", help="comma list of classifier ids to run, bypassing the selector")
+    cr.add_argument("--out", help="write the labels here (default: stdout)")
+    cr.add_argument("-v", "--verbose", action="store_true", help="structured recovery logs on stderr")
+    cr.set_defaults(func=cmd_classifiers_run)
+    cl = csub.add_parser("list", help="list the classifiers and their labels")
+    cl.set_defaults(func=cmd_classifiers_list)
+    cb = csub.add_parser("bench", help="run the classifier fixtures (benchmarks/classifiers)")
+    cb.add_argument("--cases", help="directory of case files (default benchmarks/classifiers)")
+    cb.add_argument("--gate", action="store_true", help="exit 1 unless every expectation holds and every bool label is tested both ways")
+    cb.add_argument("--out", help="write the bench result JSON here")
+    cb.set_defaults(func=cmd_classifiers_bench)
 
     mg = sub.add_parser("merge", help="combine reviews of one change from parallel lanes into one result and gate")
     mg.add_argument("results", nargs="+", help="review.json files (one per lane)")

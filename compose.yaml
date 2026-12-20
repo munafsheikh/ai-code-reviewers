@@ -4,6 +4,7 @@
 #   docker compose down                            stop and remove containers (volumes are kept)
 #   docker compose run --rm dev <task>             development and CI tasks (`help` lists them)
 #   docker compose run --rm -T classifier < x.diff  classifier stage: which categories each file needs
+#   docker compose run --rm -T change-classifiers < x.diff  change labels: docs, tickets, DB, tests, coverage
 name: ai-code-reviewers
 
 x-hardening: &hardening
@@ -101,6 +102,25 @@ services:
     volumes:
       - acr-cache:/var/cache/acr
     networks: [backend]                             # internal only: talks to the model runtime, nothing else
+    deploy:
+      resources:
+        limits: {cpus: "${ACR_CPUS:-1.0}", memory: "${ACR_MEMORY:-512m}"}
+
+  change-classifiers:
+    # Drop-in change classifier suite: reads a diff on stdin, writes acr.labels/v1 on stdout. Calls no model,
+    # so it needs no network at all. Coverage reports go in through a read-only mount:
+    #   docker compose run --rm -T -v "$PWD/cov:/in:ro" change-classifiers \
+    #     --diff - --coverage-before /in/base.xml --coverage-after /in/head.xml < change.diff
+    <<: *hardening
+    profiles: ["classifier"]
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile
+      target: change-classifiers
+      args:
+        VERSION: ${ACR_VERSION:-0.0.0-dev}
+    image: ${ACR_CHANGE_CLASSIFIERS_IMAGE:-acr-change-classifiers:local}
+    network_mode: none
     deploy:
       resources:
         limits: {cpus: "${ACR_CPUS:-1.0}", memory: "${ACR_MEMORY:-512m}"}

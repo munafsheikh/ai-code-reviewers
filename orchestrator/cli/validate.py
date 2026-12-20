@@ -196,6 +196,98 @@ def check_expectation(rel: Path, e: dict, r: Report) -> None:
                 r.err(f"{rel}: expectation {eid} should {verb} for example {doc!r}")
 
 
+def check_classifiers(root: Path, r: Report) -> None:
+    from orchestrator.engine import classifiers as clf
+
+    seen_ids: dict[str, Path] = {}
+    seen_rules: dict[str, Path] = {}
+    for mf in clf.manifests(root):
+        rel = mf.relative_to(root) if mf.is_relative_to(root) else mf
+        d = cfg.load_toml(mf)
+        r.checked += 1
+        errs = schema.validate(d, schema.load("classifier"))
+        for e in errs:
+            r.err(f"{rel}: {e}")
+        if errs:
+            continue
+        cid = d["id"]
+        if cid in seen_ids and seen_ids[cid].parent.parent == mf.parent.parent:
+            r.err(f"{rel}: duplicate classifier id {cid} (also {seen_ids[cid]})")
+        seen_ids[cid] = rel
+        if d.get("engine") == "selector" and cid != clf.SELECTOR:
+            r.err(f"{rel}: only the `{clf.SELECTOR}` classifier may use the selector engine")
+        if d.get("engine") and d["decided_by"] == "rules" and d["engine"] != "selector":
+            r.err(f'{rel}: engine {d["engine"]} needs decided_by = "rules+engine"')
+        labels = d.get("labels", {})
+        for name, spec in labels.items():
+            kind = spec["type"]
+            if kind == "level" and not spec.get("levels"):
+                r.err(f"{rel}: label {name}: a level label needs `levels`")
+            for key in ("default", "on_failure"):
+                if kind in ("bool", "level") and key not in spec:
+                    r.err(f"{rel}: label {name}: missing {key}")
+                    continue
+                v = spec.get(key)
+                ok = (
+                    v is None
+                    or (kind == "bool" and (isinstance(v, bool) or (key == "on_failure" and v == "unknown")))
+                    or (kind == "level" and v in spec.get("levels", []))
+                    or (kind == "number" and isinstance(v, (int, float)) and not isinstance(v, bool))
+                )
+                if not ok:
+                    r.err(f"{rel}: label {name}: {key} {v!r} is not a valid {kind}")
+        for rule in d.get("rules", []):
+            rid = rule["id"]
+            r.checked += 1
+            if rid in seen_rules:
+                r.err(f"{rel}: duplicate rule id {rid} (also {seen_rules[rid]})")
+            seen_rules[rid] = rel
+            spec = labels.get(rule["label"])
+            if spec is None:
+                r.err(f"{rel}: {rid}: label {rule['label']} is not declared")
+                continue
+            value = rule.get("value", True)
+            if (
+                (spec["type"] == "bool" and value is not True and value is not False)
+                or (spec["type"] == "level" and value not in spec.get("levels", []))
+                or spec["type"] == "number"
+            ):
+                r.err(f"{rel}: {rid}: value {value!r} does not fit {spec['type']} label {rule['label']}")
+            try:
+                for key in ("added", "removed", "lines", "unless"):
+                    if rule.get(key):
+                        re.compile(rule[key])
+            except re.error as e:
+                r.err(f"{rel}: {rid}: bad regex: {e}")
+                continue
+            ex = rule.get("examples", {})
+            line_rule = clf._has_line_pattern(rule)
+            if line_rule and not ex.get("match"):
+                r.err(f"{rel}: {rid}: needs examples.match")
+            if not line_rule and not ex.get("paths"):
+                r.err(f"{rel}: {rid}: needs examples.paths")
+            probe = {**rule, "paths": ["*"], "exclude": [], "status": None}
+            for text in ex.get("match", []):
+                if not clf.line_hits(probe, clf.ChangedFile("x", added=[(1, text)], removed=[(1, text)])):
+                    r.err(f"{rel}: {rid}: example should match: {text!r}")
+            for text in ex.get("no_match", []):
+                if clf.line_hits(probe, clf.ChangedFile("x", added=[(1, text)], removed=[(1, text)])):
+                    r.err(f"{rel}: {rid}: example should not match: {text!r}")
+            path_probe = {**rule, "status": None}
+            for p in ex.get("paths", []):
+                if not clf._file_qualifies(path_probe, clf.ChangedFile(p)):
+                    r.err(f"{rel}: {rid}: path example should qualify: {p!r}")
+            for p in ex.get("not_paths", []):
+                if clf._file_qualifies(path_probe, clf.ChangedFile(p)):
+                    r.err(f"{rel}: {rid}: path example should not qualify: {p!r}")
+        if d.get("engine") == "coverage-delta":
+            for k in ("source_globs", "test_globs"):
+                if not d.get("params", {}).get(k):
+                    r.err(f"{rel}: coverage-delta needs params.{k}")
+    if clf.SELECTOR not in seen_ids:
+        r.err(f"classifiers: no `{clf.SELECTOR}` classifier")
+
+
 def check_models(root: Path, r: Report) -> None:
     for mf in sorted((root / "models" / "registry").glob("*.toml")):
         rel = mf.relative_to(root)
@@ -337,7 +429,16 @@ def check_fixtures(root: Path, r: Report) -> None:
 def run(root: Path | None = None, skip: set[str] | None = None) -> Report:
     root = root or cfg.home()
     r = Report()
-    for check in (check_structure, check_skills, check_models, check_wrappers, check_profiles, check_policies, check_fixtures):
+    for check in (
+        check_structure,
+        check_skills,
+        check_classifiers,
+        check_models,
+        check_wrappers,
+        check_profiles,
+        check_policies,
+        check_fixtures,
+    ):
         if check.__name__.removeprefix("check_") in (skip or set()):
             continue
         try:

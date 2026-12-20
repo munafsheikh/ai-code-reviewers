@@ -1,0 +1,14 @@
+description = "JaCoCo reports with equal coverage: not dropped."
+diff = '''diff --git a/src/main/java/app/Clock.java b/src/main/java/app/Clock.java
+--- a/src/main/java/app/Clock.java
++++ b/src/main/java/app/Clock.java
+@@ -1 +1 @@
+-class Clock {}
++final class Clock {}
+'''
+coverage_before = '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?><!DOCTYPE report PUBLIC "-//JACOCO//DTD Report 1.1//EN" "report.dtd"><report name="app"><counter type="INSTRUCTION" missed="10" covered="90"/><counter type="LINE" missed="5" covered="45"/></report>'''
+coverage_after = '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?><!DOCTYPE report PUBLIC "-//JACOCO//DTD Report 1.1//EN" "report.dtd"><report name="app"><counter type="INSTRUCTION" missed="10" covered="90"/><counter type="LINE" missed="5" covered="45"/></report>'''
+[expect]
+"coverage-change.coverage_before" = 90.0
+"coverage-change.coverage_delta" = 0.0
+"coverage-change.coverage_dropped" = false

@@ -9,24 +9,26 @@ Offline, model-agnostic AI code review.
 
 positional arguments:
   COMMAND
-    review    review a unified diff or a GitHub issue
-    classify  label each changed file with the review categories it needs
-              (classifier stage)
-    merge     combine reviews of one change from parallel lanes into one
-              result and gate
-    validate  validate manifests, schemas, rule examples, permissions,
-              fixtures
-    bench     run the benchmark suite
-    models    list registry models or verify runtime digests
-    skills    list skills
-    health    check the model runtime for a profile
-    serve     run the HTTP review service
-    docs      generate or check reference docs in docs/generated
-    evolve    produce an evidence-based improvement proposal
+    review       review a unified diff or a GitHub issue
+    classify     label each changed file with the review categories it needs
+                 (classifier stage)
+    classifiers  change classifier suite: label a change (docs, tickets, DB,
+                 coverage, ...)
+    merge        combine reviews of one change from parallel lanes into one
+                 result and gate
+    validate     validate manifests, schemas, rule examples, permissions,
+                 fixtures
+    bench        run the benchmark suite
+    models       list registry models or verify runtime digests
+    skills       list skills
+    health       check the model runtime for a profile
+    serve        run the HTTP review service
+    docs         generate or check reference docs in docs/generated
+    evolve       produce an evidence-based improvement proposal
 
 options:
-  -h, --help  show this help message and exit
-  --version   show program's version number and exit
+  -h, --help     show this help message and exit
+  --version      show program's version number and exit
 ```
 
 ## `acr review`
@@ -108,6 +110,72 @@ options:
                         model runtime base URL (default from profile /
                         $ACR_MODEL_HOST)
   -v, --verbose         structured recovery logs on stderr
+```
+
+## `acr classifiers`
+
+```text
+usage: acr classifiers [-h] {run,list,bench} ...
+
+positional arguments:
+  {run,list,bench}
+    run             run the required classifiers over a change and write
+                    acr.labels/v1
+    list            list the classifiers and their labels
+    bench           run the classifier fixtures (benchmarks/classifiers)
+
+options:
+  -h, --help        show this help message and exit
+```
+
+### `acr classifiers run`
+
+```text
+usage: acr classifiers run [-h] [--diff DIFF] [--git-range GIT_RANGE]
+                           [--issue ISSUE] [--repo REPO] [--paths [PATHS ...]]
+                           [--coverage-before COVERAGE_BEFORE]
+                           [--coverage-after COVERAGE_AFTER] [--only ONLY]
+                           [--out OUT] [-v]
+
+options:
+  -h, --help            show this help message and exit
+  --diff DIFF           diff file, or - for stdin (default)
+  --git-range GIT_RANGE
+                        classify `git diff RANGE`, e.g. origin/main...HEAD
+  --issue ISSUE         classify a GitHub issue: JSON file or - for stdin
+  --repo REPO           repository for --git-range (default: cwd)
+  --paths [PATHS ...]   limit --git-range to these pathspecs
+  --coverage-before COVERAGE_BEFORE
+                        coverage report of the base (Cobertura/JaCoCo XML,
+                        LCOV, coverage.py/istanbul JSON)
+  --coverage-after COVERAGE_AFTER
+                        coverage report of the change, same formats
+  --only ONLY           comma list of classifier ids to run, bypassing the
+                        selector
+  --out OUT             write the labels here (default: stdout)
+  -v, --verbose         structured recovery logs on stderr
+```
+
+### `acr classifiers list`
+
+```text
+usage: acr classifiers list [-h]
+
+options:
+  -h, --help  show this help message and exit
+```
+
+### `acr classifiers bench`
+
+```text
+usage: acr classifiers bench [-h] [--cases CASES] [--gate] [--out OUT]
+
+options:
+  -h, --help     show this help message and exit
+  --cases CASES  directory of case files (default benchmarks/classifiers)
+  --gate         exit 1 unless every expectation holds and every bool label is
+                 tested both ways
+  --out OUT      write the bench result JSON here
 ```
 
 ## `acr merge`

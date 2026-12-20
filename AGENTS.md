@@ -16,7 +16,7 @@ Entry point for AI coding agents. Every fact lives in the linked document that o
 - Running, deploying, releasing: [runbook](docs/operations/runbook.md), [troubleshooting](docs/operations/troubleshooting.md)
 - Choosing a model: [model selection](docs/operations/model-selection.md)
 - Untrusted input, secrets, reporting issues: [threat model](docs/security/threat-model.md), [SECURITY](SECURITY.md)
-- Catalogues of skills, rules, models, profiles, schemas, CLI and configuration: [docs/generated](docs/generated/skills.md)
+- Catalogues of skills, classifiers, rules, models, profiles, schemas, CLI and configuration: [docs/generated](docs/generated/skills.md)
 
 ## Agent rules
 

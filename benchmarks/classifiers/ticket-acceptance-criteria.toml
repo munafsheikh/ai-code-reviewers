@@ -1,0 +1,17 @@
+description = "A ticket gains acceptance criteria."
+diff = '''diff --git a/docs/tickets/ACR-7.md b/docs/tickets/ACR-7.md
+--- a/docs/tickets/ACR-7.md
++++ b/docs/tickets/ACR-7.md
+@@ -1,3 +1,7 @@
+ # ACR-7 Export users
+ Background: admins need an export.
++
++## Acceptance criteria
++- [ ] Admins can download a CSV of users.
++- [ ] The export MUST exclude password hashes.
+'''
+[expect]
+"ticket-changes.ticket_changed" = true
+"ticket-changes.acceptance_criteria_changed" = true
+"ticket-changes.ticket_removed" = false
+"docs-changes.docs_only" = true

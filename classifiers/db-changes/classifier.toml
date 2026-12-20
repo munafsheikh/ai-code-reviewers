@@ -1,0 +1,108 @@
+id = "db-changes"
+version = "1.0.0"
+interface = "acr.classifier/v1"
+description = "Database changes: migrations, DDL, ORM mappings, and whether the change can lose or rewrite existing data."
+decided_by = "rules"
+inputs = ["diff"]
+
+[labels.db_change]
+type = "bool"
+description = "The change touches the database: a migration, SQL, DDL or an ORM mapping."
+default = false
+on_failure = true
+
+[labels.migration_changed]
+type = "bool"
+description = "A migration file was added, edited, renamed or deleted."
+default = false
+on_failure = true
+
+[labels.db_impact]
+type = "level"
+levels = ["none", "additive", "destructive"]
+description = "additive: new tables, columns or indexes. destructive: may lose or rewrite existing data or schema, or edits a migration that may already have run."
+default = "none"
+on_failure = "destructive"
+
+# Migration locations of Flyway, Liquibase, Alembic, Django, Rails, Prisma, Knex, golang-migrate and EF Core,
+# repeated per rule so each rule reads on its own.
+
+[[rules]]
+id = "DB-001"
+label = "migration_changed"
+title = "Migration file changed"
+paths = ["*db/migration/*", "*db/migrations/*", "*/migrations/*", "migrations/*", "*alembic/versions/*", "*db/migrate/*", "*db/changelog/*", "*liquibase/*", "*flyway/*", "*Migrations/*.cs"]
+exclude = ["*/__init__.py", "*.md"]
+examples.paths = ["src/main/resources/db/migration/V2__add_email.sql", "app/migrations/0003_auto.py", "db/migrate/20240101_add_users.rb", "alembic/versions/ab12_add.py", "prisma/migrations/2024/migration.sql"]
+examples.not_paths = ["src/main/java/app/UserService.java", "docs/migrations.md", "app/migrations/__init__.py"]
+
+[[rules]]
+id = "DB-002"
+label = "db_change"
+title = "Migration, SQL or schema file changed"
+paths = ["*db/migration/*", "*db/migrations/*", "*/migrations/*", "migrations/*", "*alembic/versions/*", "*db/migrate/*", "*db/changelog/*", "*liquibase/*", "*flyway/*", "*Migrations/*.cs", "*.sql", "*.prisma", "*.dbml", "*schema.rb", "*structure.sql"]
+exclude = ["*/__init__.py", "*.md"]
+examples.paths = ["schema/init.sql", "prisma/schema.prisma", "db/schema.rb", "db/migration/V1__init.sql"]
+examples.not_paths = ["src/app.py", "README.md"]
+
+[[rules]]
+id = "DB-003"
+label = "db_change"
+title = "DDL or ORM mapping added or removed"
+lines = '''(?i)\b(?:create|alter|drop)\s+(?:table|index|view|schema|sequence|column|constraint)\b|\btruncate\s+table\b|@(?:Entity|Table|Column|JoinColumn|JoinTable|ManyToOne|OneToMany|ManyToMany|OneToOne|Embedded)\b|\bmodels\.Model\b|\bmodels\.\w+Field\(|\b(?:sa|db)\.Column\(|\bmapped_column\(|\bop\.(?:create|drop|alter|add|rename)_\w+\('''
+unless = '''^\s*(?://|#|\*|--)'''
+examples.match = ["CREATE TABLE users (id bigint);", "@Column(name = \"email\")", "email = models.CharField(max_length=80)", "name = sa.Column(sa.String)", "op.drop_column('users', 'email')"]
+examples.no_match = ["// create table later", "createTable()", "log.info(\"done\")", "# DROP TABLE users"]
+
+[[rules]]
+id = "DB-010"
+label = "db_impact"
+value = "additive"
+title = "Additive schema change"
+added = '''(?i)\bcreate\s+(?:table|index|unique\s+index|view|sequence|schema)\b|\balter\s+table\b.*\badd\b|<(?:createTable|addColumn|createIndex)\b|\bmigrations\.(?:CreateModel|AddField|AddIndex)\b|\bop\.(?:create_table|add_column|create_index)\(|\badd_(?:column|index|reference)\b|\bcreate_table\b'''
+unless = '''^\s*(?://|#|\*|--)'''
+examples.match = ["CREATE TABLE audit (id bigint);", "ALTER TABLE users ADD COLUMN email text;", "<addColumn tableName=\"users\">", "migrations.AddField(model_name='user', name='email')", "op.add_column('users', sa.Column('email'))", "add_column :users, :email, :string"]
+examples.no_match = ["SELECT * FROM users", "-- CREATE TABLE later"]
+
+[[rules]]
+id = "DB-011"
+label = "db_impact"
+value = "destructive"
+title = "Destructive schema statement"
+added = '''(?i)\bdrop\s+(?:table|column|index|schema|view|constraint|database|sequence)\b|\btruncate\b|\brename\s+(?:column|to)\b|\balter\s+(?:column|table\s+\w+\s+(?:alter|modify))\b|<(?:dropTable|dropColumn|renameColumn|renameTable|modifyDataType|dropIndex|delete)\b|\bmigrations\.(?:RemoveField|DeleteModel|AlterField|RenameField|RenameModel|RunSQL)\b|\bop\.(?:drop_\w+|alter_column|rename_table|execute)\(|\b(?:remove|rename|change)_column\b|\bdrop_table\b'''
+unless = '''^\s*(?://|#|\*|--)'''
+examples.match = ["DROP TABLE legacy;", "ALTER TABLE users DROP COLUMN email;", "TRUNCATE audit;", "ALTER TABLE t RENAME COLUMN a TO b;", "ALTER TABLE users ALTER COLUMN age TYPE bigint;", "<dropColumn tableName=\"users\" columnName=\"email\"/>", "migrations.RemoveField(model_name='user', name='email')", "op.drop_table('audit')", "remove_column :users, :email"]
+examples.no_match = ["CREATE TABLE users (id bigint);", "-- DROP TABLE legacy", "dropdown.render()"]
+
+[[rules]]
+id = "DB-012"
+label = "db_impact"
+value = "destructive"
+title = "Data rewritten in a migration"
+paths = ["*db/migration/*", "*db/migrations/*", "*/migrations/*", "migrations/*", "*alembic/versions/*", "*db/migrate/*", "*db/changelog/*", "*liquibase/*", "*flyway/*", "*Migrations/*.cs", "*.sql"]
+added = '''(?i)\b(?:delete\s+from|update\s+\w+\s+set)\b'''
+unless = '''^\s*(?://|#|\*|--)'''
+examples.match = ["DELETE FROM sessions WHERE expired;", "UPDATE users SET role = 'user';"]
+examples.no_match = ["SELECT 1;", "-- UPDATE users SET x"]
+
+[[rules]]
+id = "DB-013"
+label = "db_impact"
+value = "destructive"
+title = "Existing migration edited, renamed or deleted"
+status = ["modified", "renamed", "deleted"]
+paths = ["*db/migration/*", "*db/migrations/*", "*/migrations/*", "migrations/*", "*alembic/versions/*", "*db/migrate/*", "*db/changelog/*", "*liquibase/*", "*flyway/*", "*Migrations/*.cs"]
+exclude = ["*/__init__.py", "*.md"]
+examples.paths = ["db/migration/V1__init.sql"]
+examples.not_paths = ["src/app.py"]
+
+[[rules]]
+id = "DB-014"
+label = "db_impact"
+value = "destructive"
+title = "ORM column or entity removed"
+paths = ["*.java", "*.kt", "*.py", "*.cs", "*.rb", "*.ts"]
+removed = '''@(?:Entity|Table|Column|JoinColumn|Id)\b|\bmodels\.\w+Field\(|\b(?:sa|db)\.Column\(|\bmapped_column\('''
+unless = '''^\s*(?://|#|\*)'''
+examples.match = ["@Column(name = \"email\")", "email = models.EmailField()", "email = db.Column(db.String)"]
+examples.no_match = ["private String email;", "// @Column"]

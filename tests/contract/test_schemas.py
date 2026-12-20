@@ -43,6 +43,7 @@ def test_mini_validator_agrees_with_reference_on_invalid_input():
         ("skill", "skills/**/skill.toml", "skill"),
         ("model", "models/registry/*.toml", "model"),
         ("wrapper", "wrappers/**/wrapper.toml", "wrapper"),
+        ("classifier", "classifiers/**/classifier.toml", "classifier"),
     ],
 )
 def test_manifests_validate_with_reference(kind, glob, name):

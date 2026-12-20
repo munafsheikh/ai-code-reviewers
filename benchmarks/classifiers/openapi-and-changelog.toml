@@ -1,0 +1,20 @@
+description = "API spec and changelog change: docs, but not docs-only."
+diff = '''diff --git a/api/openapi.yaml b/api/openapi.yaml
+--- a/api/openapi.yaml
++++ b/api/openapi.yaml
+@@ -1,2 +1,3 @@
+ paths:
+   /users: {}
++  /users/export: {}
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -1 +1,2 @@
+ # Changelog
++- Add user export.
+'''
+[expect]
+"docs-changes.api_docs_changed" = true
+"docs-changes.changelog_changed" = true
+"docs-changes.docs_changed" = true
+"docs-changes.docs_only" = false

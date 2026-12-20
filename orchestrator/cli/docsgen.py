@@ -18,6 +18,9 @@ def cli_md() -> str:
     out = ["# CLI reference", "", "```text", p.format_help().replace("python -m orchestrator", "acr").rstrip(), "```", ""]
     for name, sp in p._subparsers._group_actions[0].choices.items():  # noqa: SLF001 - argparse has no public API
         out += [f"## `acr {name}`", "", "```text", sp.format_help().rstrip(), "```", ""]
+        if sp._subparsers:  # noqa: SLF001
+            for sub_name, ssp in sp._subparsers._group_actions[0].choices.items():  # noqa: SLF001
+                out += [f"### `acr {name} {sub_name}`", "", "```text", ssp.format_help().rstrip(), "```", ""]
     return "\n".join(out)
 
 
@@ -103,6 +106,45 @@ def rules_md() -> str:
                 "",
             ]
     return "\n".join(out)
+
+
+def classifiers_md() -> str:
+    from orchestrator.engine import classifiers as clf
+
+    def v(x) -> str:
+        return "—" if x is None else f"`{str(x).lower() if isinstance(x, bool) else x}`"
+
+    suite = clf.load()
+    out = [
+        "# Change classifier catalog",
+        "",
+        "Run with `acr classifiers run` or the `ai-code-reviewers-change-classifiers` image; output is `acr.labels/v1`.",
+        "*On failure* is the value a label takes when its classifier fails or lacks an input.",
+        "",
+        "| Classifier | Version | Decided by | Required when | Inputs | Description |",
+        "|---|---|---|---|---|---|",
+    ]
+    for c in suite.values():
+        when = (
+            "always"
+            if c.id != clf.SELECTOR and not c.when.get("paths")
+            else (
+                "—"
+                if c.id == clf.SELECTOR
+                else "a file matches " + ", ".join(f"`{g}`" for g in c.when["paths"][:4]) + (" …" if len(c.when["paths"]) > 4 else "")
+            )
+        )
+        out.append(f"| `{c.id}` | {c.version} | {c.decided_by} | {when} | {', '.join(c.inputs)} | {c.description} |")
+    out += ["", "## Labels", "", "| Label | Type | Default | On failure | Description |", "|---|---|---|---|---|"]
+    for c in suite.values():
+        for name, spec in c.labels.items():
+            t = spec["type"] + (f" ({' < '.join(spec['levels'])})" if spec.get("levels") else "")
+            out.append(f"| `{c.id}.{name}` | {t} | {v(spec.get('default'))} | {v(spec.get('on_failure'))} | {spec['description']} |")
+    out += ["", "## Rules", "", "| Rule | Classifier | Sets | Title |", "|---|---|---|---|"]
+    for c in suite.values():
+        for r in c.rules:
+            out.append(f"| `{r['id']}` | `{c.id}` | `{r['label']}` = {v(r.get('value', True))} | {r['title']} |")
+    return "\n".join(out) + "\n"
 
 
 def models_md() -> str:
@@ -193,6 +235,7 @@ GENERATORS = {
     "rules.md": rules_md,
     "cli.md": cli_md,
     "skills.md": skills_md,
+    "classifiers.md": classifiers_md,
     "models.md": models_md,
     "profiles.md": profiles_md,
     "schemas.md": schemas_md,

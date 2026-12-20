@@ -1,0 +1,36 @@
+description = "New Flyway migration adding a column, the entity field and its test."
+diff = '''diff --git a/src/main/resources/db/migration/V3__add_email.sql b/src/main/resources/db/migration/V3__add_email.sql
+new file mode 100644
+--- /dev/null
++++ b/src/main/resources/db/migration/V3__add_email.sql
+@@ -0,0 +1,2 @@
++ALTER TABLE users ADD COLUMN email varchar(255);
++CREATE INDEX users_email ON users(email);
+diff --git a/src/main/java/app/User.java b/src/main/java/app/User.java
+--- a/src/main/java/app/User.java
++++ b/src/main/java/app/User.java
+@@ -10,3 +10,5 @@ public class User {
+     private Long id;
++    @Column(name = "email")
++    private String email;
+ }
+diff --git a/src/test/java/app/UserTest.java b/src/test/java/app/UserTest.java
+--- a/src/test/java/app/UserTest.java
++++ b/src/test/java/app/UserTest.java
+@@ -5,3 +5,7 @@ class UserTest {
++    @Test
++    void keepsEmail() {
++        assertEquals("a@b", new User("a@b").email());
++    }
+ }
+'''
+[expect]
+"db-changes.db_change" = true
+"db-changes.migration_changed" = true
+"db-changes.db_impact" = "additive"
+"coverage-change.tests_changed" = true
+"coverage-change.tests_removed" = false
+"coverage-change.source_without_tests" = false
+"coverage-change.coverage_dropped" = "unknown"
+"docs-changes.docs_changed" = false
+"docs-changes.docs_only" = false

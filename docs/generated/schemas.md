@@ -17,6 +17,24 @@ Source: `orchestrator/schemas/classification.schema.json`
 | `categories` | yes | array |  |
 | `files` | yes | array |  |
 
+## `acr.classifier/v1` — Classifier manifest
+
+Source: `orchestrator/schemas/classifier.schema.json`
+
+| Field | Required | Type / values | Description |
+|---|---|---|---|
+| `id` | yes | string | Unique id; a drop-in manifest with the same id replaces the built-in. |
+| `version` | yes | string |  |
+| `interface` | yes | acr.classifier/v1 |  |
+| `description` | yes | string |  |
+| `decided_by` | yes | rules \| rules+engine | What decides the labels. |
+| `engine` |  | coverage-delta \| selector | Built-in logic for what a rule cannot express. |
+| `inputs` | yes | array | Inputs it reads. Without an optional input, the labels that need it take their failure values. |
+| `when` |  | object | When the selector requires it. Without `paths`, always. |
+| `params` |  | object | Engine settings. |
+| `labels` |  | object | Label name -> definition. |
+| `rules` |  | array |  |
+
 ## `acr.finding/v1` — Review finding
 
 Source: `orchestrator/schemas/finding.schema.json`
@@ -40,6 +58,20 @@ Source: `orchestrator/schemas/finding.schema.json`
 | `suppressed` |  | object \| null |  |
 | `fingerprint` | yes | string |  |
 | `links` |  | object | Traceability: permalink to the reviewed lines (null when repository/revision unknown) and the rule documentation. |
+
+## `acr.labels/v1` — Change labels
+
+Source: `orchestrator/schemas/labels.schema.json`
+
+| Field | Required | Type / values | Description |
+|---|---|---|---|
+| `schema` | yes | acr.labels/v1 |  |
+| `tool` | yes | object |  |
+| `run` | yes | object |  |
+| `change` | yes | object |  |
+| `selector` | yes | object |  |
+| `classifiers` | yes | array |  |
+| `labels` | yes | object | Flat view: `<classifier>.<label>` -> value, for gates and later stages. |
 
 ## `acr.model/v1` — Model manifest (models/registry/*.toml)
 

@@ -12,6 +12,12 @@ VARIABLES = [
         "(from profile)",
         "Classifier model for `acr classify` (default: the profile's `[classifier] model`, else its small model).",
     ),
+    (
+        "ACR_CLASSIFIERS_DIRS",
+        "(none)",
+        "Extra classifier directories (os.pathsep list), searched after the built-ins and before "
+        "/etc/acr/classifiers.d; a later manifest with the same id wins.",
+    ),
     ("ACR_MEMORY_BUDGET_MB", "(from profile)", "Override the profile's model memory budget (router refuses models that need more)."),
     ("ACR_WRAPPER", "(from profile)", "Wrapper id: ollama, llama-cpp, cli, example-echo."),
     (
