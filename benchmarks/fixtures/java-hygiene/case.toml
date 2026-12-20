@@ -1,0 +1,2 @@
+description = "Java ledger change: Optional.get() on max(), string ==, BigDecimal.equals, API key logged, printStackTrace, FIXME, System.out and an unresolved merge conflict."
+expected_gate = "block"

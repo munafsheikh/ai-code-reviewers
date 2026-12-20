@@ -1,0 +1,2 @@
+description = "Python view and test: assert as an admin check, bare except, skipped test and a fixed sleep."
+expected_gate = "warn"

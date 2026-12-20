@@ -1,0 +1,22 @@
+diff --git a/docs/payments.md b/docs/payments.md
+index 0033b6b..bc5f021 100644
+--- a/docs/payments.md
++++ b/docs/payments.md
+@@ -1,3 +1,17 @@
+ # Payments
+ 
+ Service overview.
++
++## Setup
++
++TBD
++
++<<<<<<< HEAD
++Run the migration before deploying.
++=======
++Deploy, then run the migration.
++>>>>>>> feature/deploy-order
++
++Clone into /home/alice/src/payments and start the stack.
++
++See the [settlement API](http://payments.example.com/api) for field definitions.

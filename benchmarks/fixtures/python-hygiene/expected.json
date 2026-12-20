@@ -1,0 +1,24 @@
+{
+  "findings": [
+    {
+      "path": "app/views.py",
+      "line": 5,
+      "rule_id": "PY-002"
+    },
+    {
+      "path": "app/views.py",
+      "line": 8,
+      "rule_id": "ERR-002"
+    },
+    {
+      "path": "tests/test_sync.py",
+      "line": 6,
+      "rule_id": "TST-002"
+    },
+    {
+      "path": "tests/test_sync.py",
+      "line": 8,
+      "rule_id": "TST-003"
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "findings": [
+    {
+      "path": "src/main/java/acme/billing/Ledger.java",
+      "line": 10,
+      "rule_id": "JAVA-002"
+    },
+    {
+      "path": "src/main/java/acme/billing/Ledger.java",
+      "line": 14,
+      "rule_id": "JAVA-003"
+    },
+    {
+      "path": "src/main/java/acme/billing/Ledger.java",
+      "line": 15,
+      "rule_id": "JAVA-017"
+    },
+    {
+      "path": "src/main/java/acme/billing/Ledger.java",
+      "line": 21,
+      "rule_id": "JAVA-018"
+    },
+    {
+      "path": "src/main/java/acme/billing/Ledger.java",
+      "line": 25,
+      "rule_id": "ERR-003"
+    },
+    {
+      "path": "src/main/java/acme/billing/Ledger.java",
+      "line": 27,
+      "rule_id": "MNT-002"
+    },
+    {
+      "path": "src/main/java/acme/billing/Ledger.java",
+      "line": 28,
+      "rule_id": "MNT-003"
+    },
+    {
+      "path": "src/main/java/acme/billing/Ledger.java",
+      "line": 30,
+      "rule_id": "MNT-004"
+    },
+    {
+      "path": "src/main/java/acme/billing/Ledger.java",
+      "line": 34,
+      "rule_id": "MNT-004"
+    }
+  ]
+}

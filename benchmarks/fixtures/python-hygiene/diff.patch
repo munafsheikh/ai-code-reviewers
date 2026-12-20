@@ -1,0 +1,28 @@
+diff --git a/app/views.py b/app/views.py
+index 0349a44..49b94ac 100644
+--- a/app/views.py
++++ b/app/views.py
+@@ -1 +1,9 @@
+ import json
++
++
++def delete_account(request, user):
++    assert user.is_admin
++    try:
++        return json.dumps({"deleted": request.args["id"]})
++    except:
++        return json.dumps({"error": "bad request"})
+diff --git a/tests/test_sync.py b/tests/test_sync.py
+index bd35e42..3892f4b 100644
+--- a/tests/test_sync.py
++++ b/tests/test_sync.py
+@@ -1 +1,9 @@
+ import time
++
++import pytest
++
++
++@pytest.mark.skip
++def test_sync_eventually_completes():
++    time.sleep(2)
++    assert True
