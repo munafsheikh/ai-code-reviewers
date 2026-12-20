@@ -341,3 +341,57 @@ def test_bench_gate_fails_on_a_wrong_expectation(tmp_path):
     assert not result["gate"]["passed"]
     assert any("expected 'none', got 'destructive'" in f for f in result["gate"]["failures"])
     assert any("needs a case expecting true and a case expecting false" in f for f in result["gate"]["failures"])
+
+
+# --- renames and quoted paths -----------------------------------------------------------
+
+
+def test_moving_a_migration_out_still_counts_as_a_migration_change():
+    diff = (
+        "diff --git a/db/migration/V1__init.sql b/archive/V1__init.sql\nsimilarity index 100%\n"
+        "rename from db/migration/V1__init.sql\nrename to archive/V1__init.sql\n"
+    )
+    labels = _labels(diff)
+    assert labels["db-changes.migration_changed"] is True and labels["db-changes.db_impact"] == "destructive"
+
+
+def test_moving_code_into_docs_is_not_docs_only():
+    diff = "diff --git a/src/app.py b/docs/app.md\nsimilarity index 100%\nrename from src/app.py\nrename to docs/app.md\n"
+    labels = _labels(diff)
+    assert labels["docs-changes.docs_changed"] is True and labels["docs-changes.docs_only"] is False
+
+
+def test_rename_out_of_a_watched_place_makes_the_classifier_required():
+    diff = "diff --git a/docs/tickets/T-1.md b/old/T-1.txt\nsimilarity index 100%\nrename from docs/tickets/T-1.md\nrename to old/T-1.txt\n"
+    doc = clf.run_suite(diff)
+    assert doc["labels"]["ticket-changes.ticket_changed"] is True
+
+
+def test_git_quoted_paths_are_decoded():
+    diff = (
+        'diff --git "a/docs/caf\\303\\251.md" "b/docs/caf\\303\\251.md"\n'
+        '--- "a/docs/caf\\303\\251.md"\n+++ "b/docs/caf\\303\\251.md"\n@@ -1 +1 @@\n-x\n+- [ ] new criterion\n'
+        'diff --git "a/docs/a\\tb.md" "b/docs/x \\"y\\".md"\nsimilarity index 100%\n'
+        'rename from "docs/a\\tb.md"\nrename to "docs/x \\"y\\".md"\n'
+    )
+    files = clf.parse_change(diff)
+    assert [f.path for f in files] == ["docs/café.md", 'docs/x "y".md']
+    assert files[1].old_path == "docs/a\tb.md" and files[1].status == "renamed"
+    labels = _labels(diff)
+    assert labels["ticket-changes.ticket_changed"] is True and labels["ticket-changes.acceptance_criteria_changed"] is True
+
+
+def test_dropin_may_keep_the_rule_ids_of_the_builtin_it_replaces(tmp_path, monkeypatch):
+    (tmp_path / "docs-changes").mkdir()
+    (tmp_path / "docs-changes" / "classifier.toml").write_text((ROOT / "classifiers/docs-changes/classifier.toml").read_text())
+    monkeypatch.setenv("ACR_CLASSIFIERS_DIRS", str(tmp_path))
+    r = validate.Report()
+    validate.check_classifiers(ROOT, r)
+    assert r.errors == []
+    (tmp_path / "other").mkdir()
+    (tmp_path / "other" / "classifier.toml").write_text(
+        DROPIN.replace('id = "ticket-changes"', 'id = "other"').replace("REQ-001", "DB-001")
+    )
+    r = validate.Report()
+    validate.check_classifiers(ROOT, r)
+    assert any("duplicate rule id DB-001" in e for e in r.errors)

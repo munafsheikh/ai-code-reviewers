@@ -62,8 +62,8 @@ def parse_change(diff: str) -> list[ChangedFile]:
         line = lines[i]
         nxt = lines[i + 1] if i + 1 < len(lines) else ""
         if line.startswith("diff --git "):
-            m = re.match(r"diff --git a/(.+?) b/(.+)$", line)
-            cur = ChangedFile(path=m.group(2) if m else "", old_path=m.group(1) if m else None)
+            old, new = _git_header_paths(line[len("diff --git ") :])
+            cur = ChangedFile(path=new or "", old_path=old)
             files.append(cur)
             in_hunk = False
         elif line.startswith("--- ") and nxt.startswith("+++ ") and not (git_mode and in_hunk):
@@ -88,9 +88,9 @@ def parse_change(diff: str) -> list[ChangedFile]:
             elif line.startswith("deleted file mode"):
                 cur.status = "deleted"
             elif line.startswith("rename to "):
-                cur.status, cur.path = "renamed", line[len("rename to ") :]
+                cur.status, cur.path = "renamed", _unquote(line[len("rename to ") :])
             elif line.startswith("rename from "):
-                cur.old_path = line[len("rename from ") :]
+                cur.old_path = _unquote(line[len("rename from ") :])
             elif line.startswith("Binary files") or line.startswith("GIT binary patch"):
                 cur.binary = True
         if cur is not None:
@@ -115,11 +115,54 @@ def parse_change(diff: str) -> list[ChangedFile]:
     return [f for f in files if f.path]
 
 
+_C_ESCAPES = {"a": 7, "b": 8, "t": 9, "n": 10, "v": 11, "f": 12, "r": 13, '"': 34, "\\": 92}
+
+
+def _unquote(p: str) -> str:
+    """Decode a C-quoted git path (\"docs/caf\\303\\251.md\") to text; other paths pass through."""
+    if len(p) < 2 or not (p.startswith('"') and p.endswith('"')):
+        return p
+    body, out, i = p[1:-1], bytearray(), 0
+    while i < len(body):
+        ch = body[i]
+        if ch == "\\" and i + 1 < len(body):
+            nxt = body[i + 1]
+            if nxt in "01234567" and re.match(r"[0-7]{3}", body[i + 1 : i + 4]):
+                out.append(int(body[i + 1 : i + 4], 8))
+                i += 4
+                continue
+            out += bytes([_C_ESCAPES[nxt]]) if nxt in _C_ESCAPES else nxt.encode("utf-8")
+            i += 2
+            continue
+        out += ch.encode("utf-8")
+        i += 1
+    return out.decode("utf-8", errors="replace")
+
+
+def _strip_side(p: str) -> str:
+    return p[2:] if p.startswith(("a/", "b/")) else p
+
+
+def _git_header_paths(rest: str) -> tuple[str | None, str | None]:
+    """Old and new path from the tail of a `diff --git` line, quoted or not."""
+    tokens = re.findall(r'"(?:[^"\\]|\\.)*"', rest)
+    if len(tokens) == 2:
+        return _strip_side(_unquote(tokens[0])), _strip_side(_unquote(tokens[1]))
+    m = re.match(r"a/(.+?) b/(.+)$", rest)
+    return (m.group(1), m.group(2)) if m else (None, None)
+
+
 def _header_path(raw: str) -> str | None:
-    p = raw.split("\t")[0].strip()
+    p = raw.strip()
+    p = _unquote(p) if p.startswith('"') else p.split("\t")[0].strip()
     if p == "/dev/null":
         return None
-    return p[2:] if p.startswith(("a/", "b/")) else p
+    return _strip_side(p)
+
+
+def _sides(f: ChangedFile) -> list[str]:
+    """Paths a file is known by: a rename counts at both ends, so moving a file out of a watched place still shows."""
+    return [f.path] + ([f.old_path] if f.old_path and f.old_path != f.path else [])
 
 
 def glob_hit(path: str, globs: list[str]) -> bool:
@@ -211,12 +254,18 @@ def line_hits(rule: dict[str, Any], f: ChangedFile) -> list[tuple[int, str]]:
     return hits
 
 
+def _path_qualifies(rule: dict[str, Any], path: str) -> bool:
+    if rule.get("exclude") and glob_hit(path, rule["exclude"]):
+        return False
+    return glob_hit(path, rule.get("paths", ["*"]))
+
+
 def _file_qualifies(rule: dict[str, Any], f: ChangedFile) -> bool:
+    """Either end of a rename qualifies; for all-files scope, both ends must (moving code into docs/ is not docs-only)."""
     if rule.get("status") and f.status not in rule["status"]:
         return False
-    if rule.get("exclude") and glob_hit(f.path, rule["exclude"]):
-        return False
-    return glob_hit(f.path, rule.get("paths", ["*"]))
+    hits = [_path_qualifies(rule, p) for p in _sides(f)]
+    return all(hits) if rule.get("scope") == "all-files" else any(hits)
 
 
 def _has_line_pattern(rule: dict[str, Any]) -> bool:
@@ -367,7 +416,7 @@ def select(suite: dict[str, Classifier], files: list[ChangedFile], inputs: dict[
         if cid in always or not globs:
             required[cid] = "always required"
             continue
-        hit = next((f.path for f in files if glob_hit(f.path, globs)), None)
+        hit = next((p for f in files for p in _sides(f) if glob_hit(p, globs)), None)
         given = next((i for i in c.inputs if any(k in inputs for k in INPUT_KEYS.get(i, ()))), None)
         if hit:
             required[cid] = f"{hit} matches when.paths"

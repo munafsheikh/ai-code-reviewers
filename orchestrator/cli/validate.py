@@ -201,9 +201,11 @@ def check_classifiers(root: Path, r: Report) -> None:
 
     seen_ids: dict[str, Path] = {}
     seen_rules: dict[str, Path] = {}
-    for mf in clf.manifests(root):
+    # A drop-in replaces a built-in with the same id: rule ids need only be unique among the manifests in effect.
+    loaded = [(mf, cfg.load_toml(mf)) for mf in clf.manifests(root)]
+    effective = {d.get("id"): mf for mf, d in loaded}
+    for mf, d in loaded:
         rel = mf.relative_to(root) if mf.is_relative_to(root) else mf
-        d = cfg.load_toml(mf)
         r.checked += 1
         errs = schema.validate(d, schema.load("classifier"))
         for e in errs:
@@ -239,9 +241,10 @@ def check_classifiers(root: Path, r: Report) -> None:
         for rule in d.get("rules", []):
             rid = rule["id"]
             r.checked += 1
-            if rid in seen_rules:
+            if rid in seen_rules and effective.get(cid) == mf:
                 r.err(f"{rel}: duplicate rule id {rid} (also {seen_rules[rid]})")
-            seen_rules[rid] = rel
+            if effective.get(cid) == mf:
+                seen_rules[rid] = rel
             spec = labels.get(rule["label"])
             if spec is None:
                 r.err(f"{rel}: {rid}: label {rule['label']} is not declared")
