@@ -1,0 +1,11 @@
+id = "selector"
+version = "1.0.0"
+interface = "acr.classifier/v1"
+description = "Decides which classifiers a change needs. A classifier is required when a changed file matches its `when.paths`, or always when it has none. If the selector fails, every classifier runs."
+decided_by = "rules"
+engine = "selector"
+inputs = ["diff"]
+
+[params]
+# Classifier ids to run on every change, whatever their `when.paths` say.
+always = []

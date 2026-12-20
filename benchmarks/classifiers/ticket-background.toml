@@ -1,0 +1,15 @@
+description = "A ticket's background text changes; its criteria do not."
+diff = '''diff --git a/docs/tickets/ACR-8.md b/docs/tickets/ACR-8.md
+--- a/docs/tickets/ACR-8.md
++++ b/docs/tickets/ACR-8.md
+@@ -1,4 +1,4 @@
+ # ACR-8 Audit log
+-Background: we must keep an audit trail.
++Background: compliance asked for an audit trail.
+ ## Acceptance criteria
+ - [ ] Every login is logged.
+'''
+[expect]
+"ticket-changes.ticket_changed" = true
+"ticket-changes.acceptance_criteria_changed" = false
+"ticket-changes.ticket_removed" = false

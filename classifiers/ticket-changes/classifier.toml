@@ -1,0 +1,56 @@
+id = "ticket-changes"
+version = "1.0.0"
+interface = "acr.classifier/v1"
+description = "Ticket (requirement) changes. Prototype: tickets are Markdown files under docs/; a drop-in manifest with the same id can point elsewhere."
+decided_by = "rules"
+inputs = ["diff"]
+
+[when]
+paths = ["docs/*.md", "docs/*.markdown"]
+
+[labels.ticket_changed]
+type = "bool"
+description = "A ticket file was added, edited, renamed or deleted."
+default = false
+on_failure = true
+
+[labels.acceptance_criteria_changed]
+type = "bool"
+description = "A line of acceptance criteria was added or removed: an Acceptance Criteria heading, a checklist item, Given/When/Then, or an RFC 2119 MUST/SHALL/SHOULD."
+default = false
+on_failure = true
+
+[labels.ticket_removed]
+type = "bool"
+description = "A ticket file was deleted."
+default = false
+on_failure = true
+
+[[rules]]
+id = "TKT-001"
+label = "ticket_changed"
+title = "Ticket file changed"
+paths = ["docs/*.md", "docs/*.markdown"]
+exclude = ["docs/generated/*"]
+examples.paths = ["docs/tickets/ACR-12.md", "docs/requirements.md"]
+examples.not_paths = ["README.md", "docs/generated/cli.md", "docs/diagram.png"]
+
+[[rules]]
+id = "TKT-002"
+label = "acceptance_criteria_changed"
+title = "Acceptance criteria changed"
+paths = ["docs/*.md", "docs/*.markdown"]
+exclude = ["docs/generated/*"]
+lines = '''(?i)^\s*#+\s*acceptance\s+criteria|^\s*[-*]\s*\[[ x]\]\s|^\s*(?:given|when|then)\s+\S|(?-i:\b(?:MUST|SHALL|SHOULD)(?: NOT)?\b)'''
+examples.match = ["## Acceptance criteria", "- [ ] exports a CSV", "Given a signed-in user", "The API MUST reject expired tokens."]
+examples.no_match = ["Some background on the feature.", "you must be joking", "- a plain bullet"]
+
+[[rules]]
+id = "TKT-003"
+label = "ticket_removed"
+title = "Ticket file deleted"
+paths = ["docs/*.md", "docs/*.markdown"]
+exclude = ["docs/generated/*"]
+status = ["deleted"]
+examples.paths = ["docs/tickets/ACR-12.md"]
+examples.not_paths = ["src/a.md.py"]

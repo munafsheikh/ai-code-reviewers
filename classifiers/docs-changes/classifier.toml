@@ -1,0 +1,63 @@
+id = "docs-changes"
+version = "1.0.0"
+interface = "acr.classifier/v1"
+description = "Documentation changes: any docs, docs-only changes, API specs and the changelog."
+decided_by = "rules"
+inputs = ["diff"]
+
+[labels.docs_changed]
+type = "bool"
+description = "A documentation file changed."
+default = false
+on_failure = true
+
+[labels.docs_only]
+type = "bool"
+description = "Every changed file is documentation."
+default = false
+on_failure = false     # a failure never lets a change pass as docs-only
+
+[labels.api_docs_changed]
+type = "bool"
+description = "An OpenAPI / Swagger / AsyncAPI specification changed."
+default = false
+on_failure = true
+
+[labels.changelog_changed]
+type = "bool"
+description = "A changelog or release-notes file changed."
+default = false
+on_failure = true
+
+[[rules]]
+id = "DOC-001"
+label = "docs_changed"
+title = "Documentation file changed"
+paths = ["*.md", "*.mdx", "*.markdown", "*.rst", "*.adoc", "docs/*", "doc/*", "README*", "CHANGELOG*", "*/docs/*"]
+examples.paths = ["README.md", "docs/usage/guide.md", "service/docs/api.rst"]
+examples.not_paths = ["src/main/java/App.java", "pom.xml"]
+
+[[rules]]
+id = "DOC-002"
+label = "docs_only"
+title = "Only documentation changed"
+scope = "all-files"
+paths = ["*.md", "*.mdx", "*.markdown", "*.rst", "*.adoc", "docs/*", "doc/*", "README*", "CHANGELOG*", "*/docs/*", "LICENSE*", "NOTICE*"]
+examples.paths = ["README.md", "docs/a.md"]
+examples.not_paths = ["src/app.py"]
+
+[[rules]]
+id = "DOC-003"
+label = "api_docs_changed"
+title = "API specification changed"
+paths = ["*openapi*.yaml", "*openapi*.yml", "*openapi*.json", "*swagger*.yaml", "*swagger*.yml", "*swagger*.json", "*asyncapi*.yaml", "*asyncapi*.yml", "*asyncapi*.json"]
+examples.paths = ["api/openapi.yaml", "swagger.json"]
+examples.not_paths = ["api/routes.py"]
+
+[[rules]]
+id = "DOC-004"
+label = "changelog_changed"
+title = "Changelog changed"
+paths = ["CHANGELOG*", "*/CHANGELOG*", "HISTORY*", "RELEASE-NOTES*", "RELEASE_NOTES*", "NEWS*"]
+examples.paths = ["CHANGELOG.md", "pkg/CHANGELOG.md"]
+examples.not_paths = ["docs/changes.py"]

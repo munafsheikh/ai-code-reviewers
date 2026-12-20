@@ -62,7 +62,7 @@ Releases are automatic. Every green CI run on `main` goes through the `Release` 
    `Release X.Y.Z` plus the tag `vX.Y.Z` are pushed to `main` together.
 3. **Publish**: `release check`, the vulnerability gate, SBOM, the reviewer image to GHCR
    (signed and attested), and a GitHub release with the CHANGELOG section as notes.
-4. **Images**: base, reviewer, classifier, toolbox and fake-runtime go to Docker Hub as `X.Y.Z`, `X.Y` and
+4. **Images**: base, reviewer, classifier, change-classifiers, toolbox and fake-runtime go to Docker Hub as `X.Y.Z`, `X.Y` and
    `latest`. Every green `main` also publishes `edge` and `sha-<12>`.
 5. **Deploy**: a disposable test environment, with auto-rollback.
 

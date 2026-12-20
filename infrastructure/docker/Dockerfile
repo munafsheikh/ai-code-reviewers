@@ -197,6 +197,7 @@ COPY --chown=root:root pyproject.toml README.md LICENSE ./
 COPY --chown=root:root orchestrator/ orchestrator/
 COPY --chown=root:root wrappers/ wrappers/
 COPY --chown=root:root skills/ skills/
+COPY --chown=root:root classifiers/ classifiers/
 COPY --chown=root:root models/registry/ models/registry/
 COPY --chown=root:root profiles/ profiles/
 COPY --chown=root:root policies/ policies/
@@ -217,6 +218,14 @@ FROM app AS classifier
 LABEL org.opencontainers.image.title="ai-code-reviewers-classifier" \
       org.opencontainers.image.description="Labels each changed file with the review categories it needs"
 ENTRYPOINT ["python", "-m", "orchestrator", "classify"]
+CMD ["--diff", "-"]
+
+# ---------------------------------------------------------------------------------------
+# Change classifier suite: a diff (and optional coverage reports) in, acr.labels/v1 out. No model.
+FROM app AS change-classifiers
+LABEL org.opencontainers.image.title="ai-code-reviewers-change-classifiers" \
+      org.opencontainers.image.description="Labels a change: docs, tickets, database, tests and coverage"
+ENTRYPOINT ["python", "-m", "orchestrator", "labels", "run"]
 CMD ["--diff", "-"]
 
 # ---------------------------------------------------------------------------------------

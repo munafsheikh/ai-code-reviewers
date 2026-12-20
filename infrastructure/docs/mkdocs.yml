@@ -60,6 +60,7 @@ nav:
       - CLI: generated/cli.md
       - Configuration: generated/configuration.md
       - Skills: generated/skills.md
+      - Classifiers: generated/classifiers.md
       - Rules: generated/rules.md
       - Models: generated/models.md
       - Profiles & policies: generated/profiles.md

@@ -1,0 +1,15 @@
+description = "DML in application code is not a schema change."
+diff = '''diff --git a/src/main/java/app/SessionDao.java b/src/main/java/app/SessionDao.java
+--- a/src/main/java/app/SessionDao.java
++++ b/src/main/java/app/SessionDao.java
+@@ -4,3 +4,4 @@ class SessionDao {
+     void purge() {
++        jdbc.update("DELETE FROM sessions WHERE expires_at < now()");
+     }
+'''
+[expect]
+"db-changes.db_change" = false
+"db-changes.migration_changed" = false
+"db-changes.db_impact" = "none"
+"coverage-change.source_without_tests" = true
+"coverage-change.tests_changed" = false

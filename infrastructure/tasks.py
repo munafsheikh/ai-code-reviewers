@@ -124,9 +124,10 @@ def bench(a):
     acr("bench", "--profile", a.profile or "offline", "--out", f"{a.out}/bench.json", *a.rest)
 
 
-@task("bench-gate", "benchmarks + quality-gate thresholds")
+@task("bench-gate", "benchmarks + quality-gate thresholds, and the classifier fixtures")
 def bench_gate(a):
     acr("bench", "--profile", a.profile or "offline", "--gate", "--out", f"{a.out}/bench.json", *a.rest)
+    acr("labels", "bench", "--gate", "--out", f"{a.out}/classifier-bench.json")
 
 
 @task("ci", "everything the test job runs: validate, lint, test, docs-check, bench-gate")
@@ -184,7 +185,7 @@ def runtime(a):
 
 @task("images", "build every Python image locally as acr-<target>:local")
 def images(a):
-    for t in ("base", "reviewer", "classifier", "toolbox", "fake-runtime"):
+    for t in ("base", "reviewer", "classifier", "change-classifiers", "toolbox", "fake-runtime"):
         sh("docker", "build", "-q", "-f", DOCKERFILE, "--target", t, "-t", f"acr-{t}:local", ".")
 
 

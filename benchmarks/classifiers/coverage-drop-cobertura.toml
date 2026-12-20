@@ -1,0 +1,23 @@
+description = "Source change without tests; Cobertura coverage falls 2 points."
+diff = '''diff --git a/app/service.py b/app/service.py
+--- a/app/service.py
++++ b/app/service.py
+@@ -1,2 +1,5 @@
+ def total(xs):
+-    return sum(xs)
++    if not xs:
++        return 0
++    return sum(xs)
+'''
+coverage_before = '''<?xml version="1.0" ?>
+<coverage line-rate="0.82" branch-rate="0.5" version="7.4"><packages/></coverage>
+'''
+coverage_after = '''<?xml version="1.0" ?>
+<coverage line-rate="0.80" branch-rate="0.5" version="7.4"><packages/></coverage>
+'''
+[expect]
+"coverage-change.source_without_tests" = true
+"coverage-change.coverage_before" = 82.0
+"coverage-change.coverage_after" = 80.0
+"coverage-change.coverage_delta" = -2.0
+"coverage-change.coverage_dropped" = true

@@ -1,0 +1,66 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "acr.labels/v1",
+  "title": "Change labels",
+  "description": "Output of the change classifier suite (`acr labels run`): what kind of change this is, with evidence.",
+  "type": "object",
+  "required": ["schema", "tool", "run", "change", "selector", "classifiers", "labels"],
+  "properties": {
+    "schema": {"enum": ["acr.labels/v1"]},
+    "tool": {"type": "object", "required": ["name", "version"]},
+    "run": {
+      "type": "object",
+      "required": ["id", "started_at", "duration_ms", "inputs"],
+      "properties": {
+        "id": {"type": "string"},
+        "started_at": {"type": "string"},
+        "duration_ms": {"type": "integer", "minimum": 0},
+        "inputs": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "change": {
+      "type": "object",
+      "required": ["files", "paths"],
+      "properties": {"files": {"type": "integer", "minimum": 0}, "paths": {"type": "array", "items": {"type": "string"}}}
+    },
+    "selector": {
+      "type": "object",
+      "required": ["status", "detail", "required"],
+      "properties": {
+        "status": {"enum": ["applied", "explicit", "failed"], "description": "failed: every classifier ran."},
+        "detail": {"type": ["string", "null"]},
+        "required": {"type": "array", "items": {"type": "object", "required": ["id", "reason"]}}
+      }
+    },
+    "classifiers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "version", "status", "decided_by", "detail", "labels", "evidence"],
+        "properties": {
+          "id": {"type": "string"},
+          "version": {"type": "string"},
+          "status": {"enum": ["ok", "failed", "not_required"], "description": "failed: labels hold their failure values. not_required: labels hold their defaults."},
+          "decided_by": {"enum": ["rules", "rules+engine", "fallback", "selector"]},
+          "detail": {"type": ["string", "null"]},
+          "labels": {"type": "object"},
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["label", "rule", "path", "line", "detail"],
+              "properties": {
+                "label": {"type": "string"},
+                "rule": {"type": "string"},
+                "path": {"type": ["string", "null"]},
+                "line": {"type": ["integer", "null"]},
+                "detail": {"type": "string"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "labels": {"type": "object", "description": "Flat view: `<classifier>.<label>` -> value, for gates and later stages."}
+  }
+}

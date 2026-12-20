@@ -1,0 +1,73 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "acr.classifier/v1",
+  "title": "Classifier manifest",
+  "description": "classifiers/<id>/classifier.toml: one stage of the change classifier suite (`acr labels run`).",
+  "type": "object",
+  "required": ["id", "version", "interface", "description", "decided_by", "inputs"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$", "description": "Unique id; a drop-in manifest with the same id replaces the built-in."},
+    "version": {"type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$"},
+    "interface": {"enum": ["acr.classifier/v1"]},
+    "description": {"type": "string"},
+    "decided_by": {"enum": ["rules", "rules+engine"], "description": "What decides the labels."},
+    "engine": {"enum": ["coverage-delta", "selector"], "description": "Built-in logic for what a rule cannot express."},
+    "inputs": {"type": "array", "items": {"enum": ["diff", "coverage"]}, "description": "Inputs it reads. Without an optional input, the labels that need it take their failure values."},
+    "when": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "When the selector requires it. Without `paths`, always.",
+      "properties": {"paths": {"type": "array", "items": {"type": "string"}}}
+    },
+    "params": {"type": "object", "description": "Engine settings."},
+    "labels": {
+      "type": "object",
+      "description": "Label name -> definition.",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["type", "description"],
+        "additionalProperties": false,
+        "properties": {
+          "type": {"enum": ["bool", "level", "number"]},
+          "levels": {"type": "array", "items": {"type": "string"}, "description": "level: values in increasing order of concern; rules keep the highest."},
+          "description": {"type": "string"},
+          "default": {"description": "Value when nothing fires (bool and level: required)."},
+          "on_failure": {"description": "Value when the classifier fails or lacks an input (bool and level: required). Errs towards more scrutiny."}
+        }
+      }
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "title"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string", "pattern": "^[A-Z]+-\\d{3}$"},
+          "label": {"type": "string"},
+          "title": {"type": "string"},
+          "value": {"description": "Value the label takes when the rule fires (default true)."},
+          "paths": {"type": "array", "items": {"type": "string"}, "description": "Globs on the path or file name (default *)."},
+          "exclude": {"type": "array", "items": {"type": "string"}},
+          "status": {"type": "array", "items": {"enum": ["added", "modified", "deleted", "renamed"]}},
+          "scope": {"enum": ["any-file", "all-files"], "description": "all-files: fires only when every changed file qualifies."},
+          "added": {"type": "string", "description": "Regex on added lines."},
+          "removed": {"type": "string", "description": "Regex on removed lines."},
+          "lines": {"type": "string", "description": "Regex on added and removed lines."},
+          "unless": {"type": "string", "description": "Lines this regex matches never fire."},
+          "examples": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "match": {"type": "array", "items": {"type": "string"}},
+              "no_match": {"type": "array", "items": {"type": "string"}},
+              "paths": {"type": "array", "items": {"type": "string"}},
+              "not_paths": {"type": "array", "items": {"type": "string"}}
+            }
+          }
+        }
+      }
+    }
+  }
+}

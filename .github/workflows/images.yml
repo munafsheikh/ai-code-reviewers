@@ -3,6 +3,7 @@ name: Images
 #   1. base                          -> <ns>/ai-code-reviewers-base
 #   2. layered on the base *digest*  -> <ns>/ai-code-reviewers (reviewer, scan-gated)
 #                                       <ns>/ai-code-reviewers-classifier (scan-gated)
+#                                       <ns>/ai-code-reviewers-change-classifiers (scan-gated)
 #                                       <ns>/ai-code-reviewers-toolbox
 #                                       <ns>/ai-code-reviewers-fake-runtime
 #      plus the model runtime             -> <ns>/ai-code-reviewers-runtime (model weights baked in)
@@ -127,6 +128,7 @@ jobs:
         include:
           - {target: reviewer, repo: ai-code-reviewers, scan: true}
           - {target: classifier, repo: ai-code-reviewers-classifier, scan: true}
+          - {target: change-classifiers, repo: ai-code-reviewers-change-classifiers, scan: true}
           - {target: toolbox, repo: ai-code-reviewers-toolbox, scan: false}
           - {target: fake-runtime, repo: ai-code-reviewers-fake-runtime, scan: false}
           # Ollama + qwen2.5-coder:1.5b baked in; not layered on base (different runtime).

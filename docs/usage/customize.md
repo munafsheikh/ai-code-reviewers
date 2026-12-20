@@ -196,6 +196,74 @@ excerpt_lines = 40             # added lines shown per file
 max_tokens = 512
 ```
 
+## Change classifiers
+
+The change classifier suite is a drop-in stage that says what kind of change this is, with
+evidence: documentation, tickets, database, tests and coverage. It calls no model and needs no
+network. It writes `acr.labels/v1`: per classifier its labels, the rule and line behind each one,
+and a flat `labels` map (`db-changes.db_impact`) for later stages and gates.
+
+```bash
+docker run --rm -i --network none munafsheikh/ai-code-reviewers-change-classifiers:0.12.0 \
+  < change.diff > labels.json
+# with coverage reports of the base and the change (Cobertura or JaCoCo XML, LCOV, coverage.py or istanbul JSON):
+docker run --rm -i --network none -v "$PWD/cov:/in:ro" munafsheikh/ai-code-reviewers-change-classifiers:0.12.0 \
+  --diff - --coverage-before /in/base.xml --coverage-after /in/head.xml < change.diff > labels.json
+```
+
+With Compose: `docker compose run --rm -T change-classifiers < change.diff`. Locally:
+`acr labels run --git-range origin/main...HEAD`, `acr labels list`. The
+[catalog](../generated/classifiers.md) lists every classifier, label and rule.
+
+The `selector` decides which classifiers a change needs: one with `when.paths` runs only when a
+changed file matches them (or its optional input, such as coverage reports, was given); one
+without runs on every change. `--only a,b` bypasses it. A classifier that isn't required reports
+`not_required` and its labels' defaults.
+
+Failures err towards more scrutiny, never less. Every label declares `on_failure`, the value it
+takes when its classifier fails or lacks an input: a failed `db-changes` reports a destructive
+database change, and without two readable coverage reports `coverage_dropped` is `unknown`,
+never `false`. If the selector itself fails, every classifier runs. The stage exits 0 unless
+its input is unreadable (exit 2).
+
+### Your own classifiers
+
+A classifier is a manifest, `classifiers/<id>/classifier.toml`. Put yours in a directory named
+by `$ACR_CLASSIFIERS_DIRS` or mounted at `/etc/acr/classifiers.d`; one with the id of a built-in
+replaces it. For example, tickets that live in `requirements/`:
+
+```toml
+id = "ticket-changes"
+version = "2.0.0"
+interface = "acr.classifier/v1"
+description = "Requirement documents under requirements/."
+decided_by = "rules"
+inputs = ["diff"]
+
+[when]
+paths = ["requirements/*"]
+
+[labels.ticket_changed]
+type = "bool"            # bool, level (with levels = [...], highest wins) or number
+description = "A requirement changed."
+default = false
+on_failure = true
+
+[[rules]]
+id = "REQ-001"
+label = "ticket_changed"
+title = "Requirement changed"
+paths = ["requirements/*"]          # globs on the path or file name
+# added / removed / lines = 'regex' on added, removed or both; unless = 'regex'; status = ["deleted"]
+# scope = "all-files": fires only when every changed file qualifies
+examples.paths = ["requirements/export.md"]
+```
+
+`acr validate` checks every manifest: its schema, that each rule's label exists and its value
+fits, and each rule against its own examples. Add a case to `benchmarks/classifiers/` for each
+label you add; `acr labels bench --gate` requires every bool label to be expected both true
+and false.
+
 ## Confidence levels
 
 Every finding has a confidence, `low` < `medium` < `high`, saying how likely it is to be a
