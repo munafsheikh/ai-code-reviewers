@@ -114,7 +114,7 @@ See [wrappers/custom/README.md](../../wrappers/custom/README.md). Contract tests
 2. Give each rule `examples.match`/`no_match` (line rules) or `examples.paths`/`not_paths`
    (path rules); `acr validate` runs them.
 3. Add cases to `benchmarks/classifiers/*.toml` (`diff`, optional `coverage_before`/`coverage_after`,
-   `[expect]` flat labels). `acr classifiers bench --gate` needs every bool label expected both ways.
+   `[expect]` flat labels). `acr labels bench --gate` needs every bool label expected both ways.
 4. Logic a rule can't express goes in an engine in `orchestrator/engine/classifiers.py`
    (`ENGINES`), named by the manifest's `engine`.
 5. Regenerate the docs: `python -m orchestrator docs generate` (catalog in `docs/generated/classifiers.md`).

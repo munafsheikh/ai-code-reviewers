@@ -212,7 +212,7 @@ docker run --rm -i --network none -v "$PWD/cov:/in:ro" munafsheikh/ai-code-revie
 ```
 
 With Compose: `docker compose run --rm -T change-classifiers < change.diff`. Locally:
-`acr classifiers run --git-range origin/main...HEAD`, `acr classifiers list`. The
+`acr labels run --git-range origin/main...HEAD`, `acr labels list`. The
 [catalog](../generated/classifiers.md) lists every classifier, label and rule.
 
 The `selector` decides which classifiers a change needs: one with `when.paths` runs only when a
@@ -261,7 +261,7 @@ examples.paths = ["requirements/export.md"]
 
 `acr validate` checks every manifest: its schema, that each rule's label exists and its value
 fits, and each rule against its own examples. Add a case to `benchmarks/classifiers/` for each
-label you add; `acr classifiers bench --gate` requires every bool label to be expected both true
+label you add; `acr labels bench --gate` requires every bool label to be expected both true
 and false.
 
 ## Confidence levels

@@ -155,7 +155,7 @@ SBOM + provenance) by the [`Images`](.github/workflows/images.yml) workflow: `ed
 | `munafsheikh/ai-code-reviewers-base` | `base` | python slim, non-root `acr` (10001) |
 | `munafsheikh/ai-code-reviewers` | `reviewer` | application; pip removed |
 | `munafsheikh/ai-code-reviewers-classifier` | `classifier` | the application with `acr classify` as its entrypoint: the classifier stage |
-| `munafsheikh/ai-code-reviewers-change-classifiers` | `change-classifiers` | the application with `acr classifiers run` as its entrypoint: the change classifier suite |
+| `munafsheikh/ai-code-reviewers-change-classifiers` | `change-classifiers` | the application with `acr labels run` as its entrypoint: the change classifier suite |
 | `munafsheikh/ai-code-reviewers-toolbox` | `toolbox` | git + pinned dev tooling |
 | `munafsheikh/ai-code-reviewers-fake-runtime` | `fake-runtime` | deterministic model runtime for e2e |
 | `munafsheikh/ai-code-reviewers-runtime` | `runtime` | Ollama (CPU) with `qwen2.5-coder:1.5b` baked in; not layered on base. `runtime-gpu`: full Ollama image (build it yourself) |

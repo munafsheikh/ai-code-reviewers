@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "acr.classifier/v1",
   "title": "Classifier manifest",
-  "description": "classifiers/<id>/classifier.toml: one stage of the change classifier suite (`acr classifiers run`).",
+  "description": "classifiers/<id>/classifier.toml: one stage of the change classifier suite (`acr labels run`).",
   "type": "object",
   "required": ["id", "version", "interface", "description", "decided_by", "inputs"],
   "additionalProperties": false,

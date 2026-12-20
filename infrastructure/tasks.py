@@ -127,7 +127,7 @@ def bench(a):
 @task("bench-gate", "benchmarks + quality-gate thresholds, and the classifier fixtures")
 def bench_gate(a):
     acr("bench", "--profile", a.profile or "offline", "--gate", "--out", f"{a.out}/bench.json", *a.rest)
-    acr("classifiers", "bench", "--gate", "--out", f"{a.out}/classifier-bench.json")
+    acr("labels", "bench", "--gate", "--out", f"{a.out}/classifier-bench.json")
 
 
 @task("ci", "everything the test job runs: validate, lint, test, docs-check, bench-gate")

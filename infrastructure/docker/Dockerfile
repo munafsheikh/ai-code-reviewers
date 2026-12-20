@@ -225,7 +225,7 @@ CMD ["--diff", "-"]
 FROM app AS change-classifiers
 LABEL org.opencontainers.image.title="ai-code-reviewers-change-classifiers" \
       org.opencontainers.image.description="Labels a change: docs, tickets, database, tests and coverage"
-ENTRYPOINT ["python", "-m", "orchestrator", "classifiers", "run"]
+ENTRYPOINT ["python", "-m", "orchestrator", "labels", "run"]
 CMD ["--diff", "-"]
 
 # ---------------------------------------------------------------------------------------

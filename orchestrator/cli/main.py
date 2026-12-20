@@ -487,7 +487,7 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("-v", "--verbose", action="store_true", help="structured recovery logs on stderr")
     c.set_defaults(func=cmd_classify)
 
-    cs = sub.add_parser("classifiers", help="change classifier suite: label a change (docs, tickets, DB, coverage, ...)")
+    cs = sub.add_parser("labels", help="change classifier suite: label a change (docs, tickets, DB, coverage, ...)")
     csub = cs.add_subparsers(dest="action", required=True)
     cr = csub.add_parser("run", help="run the required classifiers over a change and write acr.labels/v1")
     cr.add_argument("--diff", help="diff file, or - for stdin (default)")

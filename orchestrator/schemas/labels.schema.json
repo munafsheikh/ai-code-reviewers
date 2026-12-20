@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "acr.labels/v1",
   "title": "Change labels",
-  "description": "Output of the change classifier suite (`acr classifiers run`): what kind of change this is, with evidence.",
+  "description": "Output of the change classifier suite (`acr labels run`): what kind of change this is, with evidence.",
   "type": "object",
   "required": ["schema", "tool", "run", "change", "selector", "classifiers", "labels"],
   "properties": {

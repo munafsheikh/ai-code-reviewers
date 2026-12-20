@@ -2,7 +2,7 @@
 
 # Change classifier catalog
 
-Run with `acr classifiers run` or the `ai-code-reviewers-change-classifiers` image; output is `acr.labels/v1`.
+Run with `acr labels run` or the `ai-code-reviewers-change-classifiers` image; output is `acr.labels/v1`.
 *On failure* is the value a label takes when its classifier fails or lacks an input.
 
 | Classifier | Version | Decided by | Required when | Inputs | Description |

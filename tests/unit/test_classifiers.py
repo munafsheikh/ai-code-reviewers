@@ -296,7 +296,7 @@ def test_cli_run_writes_valid_labels(tmp_path, capsys):
     before.write_text('<coverage line-rate="0.9"/>')
     after.write_text('<coverage line-rate="0.8"/>')
     out = tmp_path / "labels.json"
-    args = ["classifiers", "run", "--diff", str(d), "--coverage-before", str(before), "--coverage-after", str(after), "--out", str(out)]
+    args = ["labels", "run", "--diff", str(d), "--coverage-before", str(before), "--coverage-after", str(after), "--out", str(out)]
     assert main(args) == 0
     doc = json.loads(out.read_text())
     assert schema.validate(doc, schema.load("labels")) == []
@@ -318,19 +318,19 @@ def test_cli_run_writes_valid_labels(tmp_path, capsys):
 def test_cli_run_bad_input_exits_2(extra, msg, tmp_path, capsys, monkeypatch):
     d = tmp_path / "c.diff"
     d.write_text(SOURCE)
-    args = ["classifiers", "run", "--diff", str(d), *extra]
+    args = ["labels", "run", "--diff", str(d), *extra]
     assert main(args) == 2
     assert msg in capsys.readouterr().err
 
 
 def test_cli_list(capsys):
-    assert main(["classifiers", "list"]) == 0
+    assert main(["labels", "list"]) == 0
     out = capsys.readouterr().out
     assert "db-changes" in out and "db_impact" in out
 
 
 def test_bench_fixtures_pass_the_gate(tmp_path, capsys):
-    assert main(["classifiers", "bench", "--gate", "--out", str(tmp_path / "b.json")]) == 0
+    assert main(["labels", "bench", "--gate", "--out", str(tmp_path / "b.json")]) == 0
     result = json.loads((tmp_path / "b.json").read_text())
     assert result["gate"]["passed"] and result["labels"]["db-changes.db_change"]["precision"] == 1.0
 

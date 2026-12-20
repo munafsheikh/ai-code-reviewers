@@ -9,26 +9,26 @@ Offline, model-agnostic AI code review.
 
 positional arguments:
   COMMAND
-    review       review a unified diff or a GitHub issue
-    classify     label each changed file with the review categories it needs
-                 (classifier stage)
-    classifiers  change classifier suite: label a change (docs, tickets, DB,
-                 coverage, ...)
-    merge        combine reviews of one change from parallel lanes into one
-                 result and gate
-    validate     validate manifests, schemas, rule examples, permissions,
-                 fixtures
-    bench        run the benchmark suite
-    models       list registry models or verify runtime digests
-    skills       list skills
-    health       check the model runtime for a profile
-    serve        run the HTTP review service
-    docs         generate or check reference docs in docs/generated
-    evolve       produce an evidence-based improvement proposal
+    review    review a unified diff or a GitHub issue
+    classify  label each changed file with the review categories it needs
+              (classifier stage)
+    labels    change classifier suite: label a change (docs, tickets, DB,
+              coverage, ...)
+    merge     combine reviews of one change from parallel lanes into one
+              result and gate
+    validate  validate manifests, schemas, rule examples, permissions,
+              fixtures
+    bench     run the benchmark suite
+    models    list registry models or verify runtime digests
+    skills    list skills
+    health    check the model runtime for a profile
+    serve     run the HTTP review service
+    docs      generate or check reference docs in docs/generated
+    evolve    produce an evidence-based improvement proposal
 
 options:
-  -h, --help     show this help message and exit
-  --version      show program's version number and exit
+  -h, --help  show this help message and exit
+  --version   show program's version number and exit
 ```
 
 ## `acr review`
@@ -112,10 +112,10 @@ options:
   -v, --verbose         structured recovery logs on stderr
 ```
 
-## `acr classifiers`
+## `acr labels`
 
 ```text
-usage: acr classifiers [-h] {run,list,bench} ...
+usage: acr labels [-h] {run,list,bench} ...
 
 positional arguments:
   {run,list,bench}
@@ -128,14 +128,14 @@ options:
   -h, --help        show this help message and exit
 ```
 
-### `acr classifiers run`
+### `acr labels run`
 
 ```text
-usage: acr classifiers run [-h] [--diff DIFF] [--git-range GIT_RANGE]
-                           [--issue ISSUE] [--repo REPO] [--paths [PATHS ...]]
-                           [--coverage-before COVERAGE_BEFORE]
-                           [--coverage-after COVERAGE_AFTER] [--only ONLY]
-                           [--out OUT] [-v]
+usage: acr labels run [-h] [--diff DIFF] [--git-range GIT_RANGE]
+                      [--issue ISSUE] [--repo REPO] [--paths [PATHS ...]]
+                      [--coverage-before COVERAGE_BEFORE]
+                      [--coverage-after COVERAGE_AFTER] [--only ONLY]
+                      [--out OUT] [-v]
 
 options:
   -h, --help            show this help message and exit
@@ -156,19 +156,19 @@ options:
   -v, --verbose         structured recovery logs on stderr
 ```
 
-### `acr classifiers list`
+### `acr labels list`
 
 ```text
-usage: acr classifiers list [-h]
+usage: acr labels list [-h]
 
 options:
   -h, --help  show this help message and exit
 ```
 
-### `acr classifiers bench`
+### `acr labels bench`
 
 ```text
-usage: acr classifiers bench [-h] [--cases CASES] [--gate] [--out OUT]
+usage: acr labels bench [-h] [--cases CASES] [--gate] [--out OUT]
 
 options:
   -h, --help     show this help message and exit
