@@ -160,7 +160,7 @@ SBOM + provenance) by the [`Images`](.github/workflows/images.yml) workflow: `ed
 | `munafsheikh/ai-code-reviewers-fake-runtime` | `fake-runtime` | deterministic model runtime for e2e |
 | `munafsheikh/ai-code-reviewers-runtime` | `runtime` | Ollama (CPU) with `qwen2.5-coder:1.5b` baked in; not layered on base. `runtime-gpu`: full Ollama image (build it yourself) |
 
-`docker compose run --rm dev images` builds the four Python images locally;
+`docker compose run --rm dev images` builds `base`, `reviewer`, `classifier`, `change-classifiers`, `toolbox` and `fake-runtime` locally;
 `docker compose run --rm dev runtime --models "..."` builds a runtime with the models you choose (the one build step that downloads weights). Publishing needs `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN`
 secrets (optional `DOCKERHUB_NAMESPACE` variable).
 
@@ -184,6 +184,7 @@ docker compose run --rm dev help            # every task
 docker compose run --rm dev shell           # interactive toolbox shell
 docker compose run --rm dev e2e             # Compose end-to-end with a deterministic fake runtime
 docker compose run --rm dev prove-offline   # isolation proof: no route out, model review still works
+docker compose run --rm dev verify-claims   # the claims in this README, checked against the image
 docker compose run --rm dev docs-site       # documentation site (MkDocs) into out/site
 docker compose run --rm dev security        # gitleaks · semgrep · hadolint · trivy (fs, image) · SBOM
 ```

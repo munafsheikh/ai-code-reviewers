@@ -16,7 +16,7 @@ jobs:
         with:
           profile: balanced          # offline = rules only, no model download
           paths: "*.java *.py"
-      - uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         if: always()
         with: {sarif_file: acr-review/review.sarif, category: ai-code-review}
 ```
@@ -42,6 +42,11 @@ de-duplicates findings, judges coverage across lanes, comments once and enforces
 This repository's own CI does exactly that (`review` and `review-gate` jobs in
 `.github/workflows/ci.yml`). On push events pass `base-ref: ${{ github.event.before }}` to
 review the pushed commits.
+
+**Classifier stage.** `classify: 'true'` runs the classifier image first: a small model labels
+each changed file with the review categories it needs, and the review sends each file only to
+those skills. Rules always run and `security` is always reviewed; any classifier failure keeps
+every category ([classifier stage](../../docs/usage/customize.md#classifier-stage)).
 
 **Confidence.** `min-confidence: medium` (or `high`) reports and gates only findings at or
 above that confidence; empty uses the policy's `min_confidence` (`low` in every shipped policy).

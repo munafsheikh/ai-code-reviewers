@@ -74,6 +74,8 @@ jobs:
           set +e
           docker run --rm -i --read-only --cap-drop ALL acr-reviewer:ci review --profile offline --format legacy < examples/sample-repo/change.patch
           [ $? -eq 1 ]
+      - name: README claims hold for the built image (exit codes, formats, redaction, degrade, issues)
+        run: docker compose run --rm -T dev verify-claims --image acr-reviewer:ci
       - name: Compose end-to-end (fake runtime, health checks, smoke, shutdown)
         run: docker compose run --rm -T dev e2e
       - name: Deploy to disposable environment with rollback check
