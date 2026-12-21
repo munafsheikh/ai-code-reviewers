@@ -150,9 +150,12 @@ jobs:
       - name: Pin digests into the manifests
         if: always()
         run: |
-          docker compose run --rm -T dev py infrastructure/scripts/model_matrix.py pin out/matrix
+          rc=0
+          docker compose run --rm -T dev py infrastructure/scripts/model_matrix.py pin out/matrix || rc=$?
+          # Publish the pins that succeeded even when one model failed; the step still fails with pin's status.
           { echo '### Pinned digests'; echo '```diff'; git diff -- models/registry; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           mkdir -p out/pinned && cp models/registry/*.toml out/pinned/
+          exit "$rc"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: {name: pinned-manifests, path: out/pinned, retention-days: 90}
