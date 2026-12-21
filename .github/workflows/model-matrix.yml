@@ -1,8 +1,10 @@
 name: Model matrix
 # Evaluates registry models on a real runtime: pulls each one (proves the tag exists, records
 # its digest) and runs the benchmark suite through it. PRs evaluate changed manifests that fit
-# the runner; the monthly run and manual runs cover more. Results feed model promotion
-# (candidate -> approved) and the monthly evolution proposal.
+# the runner; the monthly run and manual runs cover all of them. Jobs for models over 6 GB free
+# the runner's preinstalled toolchains first (~30 GB). Models that need more RAM than the runner
+# has are pulled and pinned but not benchmarked. Results feed model promotion (candidate ->
+# approved) and the monthly evolution proposal; the pinned-manifests artifact records digests.
 on:
   pull_request:
     paths: [models/registry/**, .github/workflows/model-matrix.yml, infrastructure/scripts/model_matrix.py]
@@ -12,10 +14,10 @@ on:
     inputs:
       select:
         description: all | small | changed | space-separated registry ids
-        default: small
+        default: all
       max_disk_mb:
-        description: skip models whose weights exceed this (default runner ~14 GB free disk)
-        default: "6000"
+        description: skip models whose weights exceed this (~14 GB free on the runner, ~44 GB once freed)
+        default: "30000"
 
 permissions:
   contents: read
@@ -33,8 +35,8 @@ jobs:
         with: {fetch-depth: 0}
       - id: p
         env:
-          SELECT: ${{ github.event_name == 'pull_request' && 'changed' || inputs.select || 'small' }}
-          MAX_DISK: ${{ inputs.max_disk_mb || '6000' }}
+          SELECT: ${{ github.event_name == 'pull_request' && 'changed' || inputs.select || 'all' }}
+          MAX_DISK: ${{ inputs.max_disk_mb || '30000' }}
           BASE: origin/${{ github.base_ref || 'main' }}
         run: |
           mkdir -p out && git diff --name-only "$BASE...HEAD" -- models/registry > out/changed.txt
@@ -46,17 +48,34 @@ jobs:
     needs: plan
     if: needs.plan.outputs.models != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 330
     strategy:
-      fail-fast: false
-      max-parallel: 4
+      fail-fast: false   # one job per model, all at once (18 models fit under the 20-job concurrency limit)
       matrix:
         model: ${{ fromJson(needs.plan.outputs.models) }}
     env:
       ID: ${{ matrix.model.id }}
       REF: ${{ matrix.model.ref }}
       RUNTIME: ollama/ollama:0.40.11@sha256:dea72d1e22270fe095b68fdf756d2b489d615643c5a2eaebbc5f569181e322d8
+      DISK_MB: ${{ matrix.model.disk_mb }}
+      RAM_MB: ${{ matrix.model.min_ram_mb }}
     steps:
+      - name: Free disk (models over 6 GB)
+        if: matrix.model.disk_mb > 6000
+        run: |
+          df -h /
+          # Toolchains this job never uses; deleted in parallel. Docker images go before anything is built.
+          for d in /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL \
+                   /usr/local/share/powershell /usr/local/share/chromium /usr/share/swift /opt/microsoft; do
+            sudo rm -rf "$d" &
+          done
+          docker image prune -af >/dev/null &
+          wait
+          df -h /
+          free_mb=$(df -m --output=avail / | tail -1)
+          need_mb=$((DISK_MB + 8000))   # weights, reviewer image, outputs
+          echo "free ${free_mb} MB, need ${need_mb} MB"
+          [ "$free_mb" -ge "$need_mb" ] || { echo "::error::not enough disk for $ID after freeing (${free_mb} < ${need_mb} MB)"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Reviewer image and runtime
         run: |
@@ -70,8 +89,17 @@ jobs:
         run: |
           for attempt in 1 2 3; do docker exec llm-runtime ollama pull "$REF" && exit 0; sleep $((attempt * 10)); done
           exit 1
-      - name: Benchmark through the model
+      - name: RAM check
+        id: ram
         if: steps.pull.outcome == 'success'
+        run: |
+          have=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
+          if [ "$have" -lt "$RAM_MB" ]; then
+            echo "skip=needs ${RAM_MB} MB RAM, runner has ${have}" >> "$GITHUB_OUTPUT"
+            echo "::notice::$ID not benchmarked: needs ${RAM_MB} MB RAM, runner has ${have} MB (pulled and pinned only)"
+          fi
+      - name: Benchmark through the model
+        if: steps.pull.outcome == 'success' && steps.ram.outputs.skip == ''
         run: |
           mkdir -p "out/matrix/$ID" && chmod 0777 "out/matrix/$ID"
           docker run --rm --network acr-net -v "$PWD/benchmarks:/opt/acr/benchmarks:ro" -v "$PWD/out/matrix/$ID:/out" \
@@ -81,11 +109,29 @@ jobs:
         if: always()
         env:
           PULLED: ${{ steps.pull.outcome == 'success' }}
+          SKIPPED: ${{ steps.ram.outputs.skip }}
         run: |
-          mkdir -p "out/matrix/$ID"
-          digest=$(docker exec llm-runtime ollama list 2>/dev/null | awk -v r="$REF" '$1==r || $1==r":latest" {print $2}' | head -1)
-          bench=$(cat "out/matrix/$ID/bench.json" 2>/dev/null || echo null)
-          printf '{"id":"%s","ref":"%s","pulled":%s,"digest":"%s","bench":%s}\n' "$ID" "$REF" "$PULLED" "$digest" "$bench" > "out/matrix/$ID/result.json"
+          mkdir -p "out/matrix/$ID" && chmod 0777 "out/matrix/$ID"
+          # Full digest from the runtime API (`ollama list` shows only 12 characters).
+          docker run --rm --network acr-net --entrypoint python -e REF="$REF" -e PULLED="$PULLED" -e SKIPPED="$SKIPPED" -e ID="$ID" \
+            -v "$PWD/out/matrix/$ID:/out" acr-reviewer:matrix -c '
+          import json, os, urllib.request
+          try:
+              tags = json.load(urllib.request.urlopen("http://llm-runtime:11434/api/tags", timeout=30))["models"]
+          except Exception:
+              tags = []
+          ref = os.environ["REF"]
+          digest = next((m["digest"] for m in tags if m["name"] in (ref, ref + ":latest")), "")
+          try:
+              bench = json.load(open("/out/bench.json"))
+          except OSError:
+              bench = None
+          r = {"id": os.environ["ID"], "ref": ref, "pulled": os.environ["PULLED"] == "true", "digest": digest, "bench": bench}
+          if os.environ["SKIPPED"]:
+              r["bench_skipped"] = os.environ["SKIPPED"]
+          json.dump(r, open("/out/result.json", "w"))
+          print(json.dumps({k: v for k, v in r.items() if k != "bench"}))
+          ' 
           docker rm -f llm-runtime >/dev/null 2>&1 || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -101,3 +147,15 @@ jobs:
         with: {pattern: "matrix-*", path: out/matrix}
       - name: Comparison table (fails if any tag could not be pulled)
         run: docker compose run --rm -T dev py infrastructure/scripts/model_matrix.py report out/matrix | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Pin digests into the manifests
+        if: always()
+        run: |
+          rc=0
+          docker compose run --rm -T dev py infrastructure/scripts/model_matrix.py pin out/matrix || rc=$?
+          # Publish the pins that succeeded even when one model failed; the step still fails with pin's status.
+          { echo '### Pinned digests'; echo '```diff'; git diff -- models/registry; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p out/pinned && cp models/registry/*.toml out/pinned/
+          exit "$rc"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with: {name: pinned-manifests, path: out/pinned, retention-days: 90}

@@ -68,11 +68,15 @@ why (`run.routing[].reason`, `degraded: true`).
 
 ## Verifying a model
 
-1. `Model matrix` workflow (manual, monthly, and on PRs that change a manifest): pulls the
-   tag on a GitHub runner (proving it exists), records the digest, runs the benchmark suite
-   through the model and publishes a comparison table. Runner disk limits default runs to
-   models of 6 GB or less; pass `max_disk_mb` and use a larger runner for the rest.
-2. On a trusted runtime: `acr models verify --pin` records digests in the manifests.
+1. `Model matrix` workflow (manual, monthly, and on PRs that change a manifest): one job per
+   model, all in parallel. Each pulls the tag on a GitHub runner (proving it exists), records
+   its full digest, runs the benchmark suite through the model and publishes a comparison
+   table. Jobs for models over 6 GB free the runner's preinstalled toolchains first, which fits
+   every registered model; models that need more RAM than the runner's 16 GB are pulled and
+   pinned but not benchmarked.
+2. Pin: the run's `pinned-manifests` artifact holds the manifests with those digests recorded
+   (its step summary shows the diff); copy them into a PR. On your own trusted runtime,
+   `acr models verify --pin` does the same.
 3. Promote `status = "candidate"` to `"approved"` in a PR that links the matrix run.
 
 Newer model families need a recent runtime; the platform pins Ollama 0.40.11.

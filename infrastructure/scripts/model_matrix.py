@@ -1,14 +1,17 @@
 """Plan and report the model-matrix evaluation (stdlib only; runs in the toolbox: docker compose run --rm dev py ...).
 
 model_matrix.py plan  --select <all|small|changed|ids...> [--max-disk-mb N] [--changed-files FILE]
-    prints a JSON list of {id, ref, disk_mb} for the GitHub Actions matrix
+    prints a JSON list of {id, ref, disk_mb, min_ram_mb} for the GitHub Actions matrix
 model_matrix.py report <results-dir>
     prints a Markdown comparison of bench results + pull/digest evidence
+model_matrix.py pin <results-dir> [registry-dir]
+    writes each pulled model's full runtime digest into its unpinned manifest
 """
 
 from __future__ import annotations
 
 import json
+import re
 import sys
 import tomllib
 from pathlib import Path
@@ -52,7 +55,7 @@ def plan(args: list[str]) -> int:
     for i in chosen:
         d = ms[i]
         (rows if d["resources"]["disk_mb"] <= max_disk else skipped).append(
-            {"id": i, "ref": d["source"]["ref"], "disk_mb": d["resources"]["disk_mb"]}
+            {"id": i, "ref": d["source"]["ref"], "disk_mb": d["resources"]["disk_mb"], "min_ram_mb": d["resources"]["min_ram_mb"]}
         )
     for s in skipped:
         print(f"skipped {s['id']}: {s['disk_mb']} MB exceeds runner budget {max_disk} MB (use a larger runner)", file=sys.stderr)
@@ -73,19 +76,49 @@ def report(results_dir: str) -> int:
         b = r.get("bench") or {}
         m = b.get("metrics", {})
         degraded = sum(1 for c in b.get("cases", []) if c.get("degraded"))
+        if r.get("bench_skipped"):
+            m = {"precision": f"not run: {r['bench_skipped']}"}
         print(
             f"| `{r['id']}` | `{r['ref']}` | {'yes' if r['pulled'] else 'NO'} | `{(r.get('digest') or '-')[:12]}` | "
             f"{m.get('precision', '-')} | {m.get('recall', '-')} | {m.get('gate_accuracy', '-')} | "
             f"{degraded}/{len(b.get('cases', []))} | {m.get('latency_ms_p50', '-')} | {ms.get(r['id'], {}).get('license_class', '?')} |"
         )
     print(
-        "\nPull success verifies the runtime tag exists; digests can be pinned with `acr models verify --pin`. "
+        "\nPull success verifies the runtime tag exists; the `pinned-manifests` artifact holds the manifests "
+        "with these digests recorded (`model_matrix.py pin`). "
         "Precision counts model findings against fixtures that list only rule-level expectations, "
         "so extra correct model findings lower it: compare models relative to each other."
     )
     return 0 if all(r["pulled"] for r in rows) else 1
 
 
+DIGEST = re.compile(r"^(?:sha256:)?([0-9a-f]{64})$")
+
+
+def pin(results_dir: str, registry: str | None = None) -> int:
+    """Record full digests from matrix results; never overwrites an existing pin."""
+    reg = Path(registry) if registry else ROOT / "models/registry"
+    rc = 0
+    for f in sorted(Path(results_dir).glob("*/result.json")):
+        r = json.loads(f.read_text())
+        path = reg / f"{r['id']}.toml"
+        m = DIGEST.match(r.get("digest") or "")
+        if not r.get("pulled") or not m or not path.exists():
+            print(f"{r['id']}: not pinned (pulled={r.get('pulled')}, digest={r.get('digest') or '-'!r})", file=sys.stderr)
+            rc = 1
+            continue
+        text = path.read_text()
+        current = tomllib.loads(text).get("integrity", {}).get("digest", "")
+        if current:
+            same = current.removeprefix("sha256:") == m.group(1)
+            print(f"{r['id']}: already pinned{'' if same else ' to a DIFFERENT digest ' + current}", file=sys.stderr)
+            rc |= 0 if same else 1
+            continue
+        path.write_text(re.sub(r'^digest = ""[^\n]*', f'digest = "sha256:{m.group(1)}"', text, count=1, flags=re.M))
+        print(f"{r['id']}: pinned sha256:{m.group(1)}")
+    return rc
+
+
 if __name__ == "__main__":
     cmd, *rest = sys.argv[1:] or ["plan"]
-    raise SystemExit(plan(rest) if cmd == "plan" else report(rest[0]))
+    raise SystemExit({"plan": lambda: plan(rest), "report": lambda: report(rest[0]), "pin": lambda: pin(*rest)}[cmd]())

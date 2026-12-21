@@ -39,3 +39,32 @@ def test_small_selection_and_report(tmp_path, capsys):
     )
     assert mm.report(str(tmp_path)) == 0
     assert "| `qwen2.5-coder-0.5b` |" in capsys.readouterr().out
+
+
+def test_plan_carries_ram_and_pin_records_full_digests_only(tmp_path, capsys):
+    assert mm.plan(["--select", "qwen3-coder-30b-a3b", "--max-disk-mb", "30000"]) == 0
+    (row,) = json.loads(capsys.readouterr().out)
+    assert row["min_ram_mb"] == 20480 and row["disk_mb"] == 19000
+    reg = tmp_path / "registry"
+    reg.mkdir()
+    for i in ("qwen2.5-coder-0.5b", "qwen2.5-coder-1.5b"):
+        (reg / f"{i}.toml").write_text((ROOT / "models/registry" / f"{i}.toml").read_text())
+    res = tmp_path / "results"
+    full = "b" * 64
+    for i, ref, digest in (
+        ("qwen2.5-coder-0.5b", "qwen2.5-coder:0.5b", full),
+        ("qwen2.5-coder-1.5b", "qwen2.5-coder:1.5b", "abc123abc123"),
+    ):
+        (res / i).mkdir(parents=True)
+        (res / i / "result.json").write_text(json.dumps({"id": i, "ref": ref, "pulled": True, "digest": digest, "bench": None}))
+    assert mm.pin(str(res), str(reg)) == 1  # the truncated digest is refused
+    assert f'digest = "sha256:{full}"\n' in (reg / "qwen2.5-coder-0.5b.toml").read_text()
+    assert 'digest = ""' in (reg / "qwen2.5-coder-1.5b.toml").read_text()
+    before = (reg / "qwen2.5-coder-0.5b.toml").read_text()
+    assert mm.pin(str(res), str(reg)) == 1  # re-run: still refuses the short digest
+    assert (reg / "qwen2.5-coder-0.5b.toml").read_text() == before  # and never rewrites an existing pin
+    (res / "qwen2.5-coder-0.5b" / "result.json").write_text(
+        json.dumps({"id": "qwen2.5-coder-0.5b", "ref": "qwen2.5-coder:0.5b", "pulled": True, "digest": "c" * 64, "bench": None})
+    )
+    assert mm.pin(str(res), str(reg)) == 1  # a different digest for a pinned model is an error
+    assert (reg / "qwen2.5-coder-0.5b.toml").read_text() == before
