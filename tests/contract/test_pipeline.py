@@ -158,3 +158,14 @@ def test_local_review_profile_differs_from_github_only_in_waiting_time():
     p = tomllib.loads((ROOT / "profiles/patient/profile.toml").read_text())
     assert pipeline.parser().get_default("profile") == "patient" and p.pop("extends") == "balanced"
     assert set(p) == {"id", "description", "budget"} and set(p["budget"]) == {"call_timeout_s", "review_timeout_s"}
+
+
+def test_signature_check_waits_for_the_registry_but_still_fails(monkeypatch, tmp_path):
+    results = iter([10, 10, 0])
+    monkeypatch.setattr(pipeline.time, "sleep", lambda s: None)
+    monkeypatch.setattr(pipeline.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, next(results)))
+    pipeline.verify_signature("repo@sha256:0", [], tmp_path / "v.json")
+    assert next(results, None) is None  # stopped at the first success
+    monkeypatch.setattr(pipeline.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 10))
+    with pytest.raises(pipeline.JobFailed):
+        pipeline.verify_signature("repo@sha256:0", [], tmp_path / "v.json")
