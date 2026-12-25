@@ -12,7 +12,7 @@ Try it on your branch:
 
 ```bash
 git diff main... | docker run --rm -i --read-only --network none \
-  munafsheikh/ai-code-reviewers:0.13.1 review --profile offline
+  munafsheikh/ai-code-reviewers:0.14.0 review --profile offline
 ```
 
 | Start here | |

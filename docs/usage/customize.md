@@ -33,7 +33,7 @@ They can come from three places. All are optional, and they are combined in this
 git diff main... | docker run --rm -i --read-only --network acr \
   -v "$PWD/instructions.d:/etc/acr/instructions.d:ro" \
   -e ACR_MODEL_HOST=http://llm-runtime:11434 \
-  munafsheikh/ai-code-reviewers:0.13.1 review --profile balanced
+  munafsheikh/ai-code-reviewers:0.14.0 review --profile balanced
 
 # or one file for this run, or inline:
 ... review --instructions .github/review-instructions.md
@@ -100,7 +100,7 @@ runs the same review. This example is in
 [`examples/custom-image`](https://github.com/munafsheikh/ai-code-reviewers/tree/main/examples/custom-image):
 
 ```dockerfile
-ARG REVIEWER_IMAGE=munafsheikh/ai-code-reviewers:0.13.1
+ARG REVIEWER_IMAGE=munafsheikh/ai-code-reviewers:0.14.0
 FROM ${REVIEWER_IMAGE}
 COPY instructions.d/ /etc/acr/instructions.d/
 COPY skills.d/ /etc/acr/skills.d/
@@ -132,7 +132,7 @@ does the same with the published images:
 ```yaml
 services:
   reviewer:
-    image: munafsheikh/ai-code-reviewers:0.13.1
+    image: munafsheikh/ai-code-reviewers:0.14.0
     volumes:
       - ./instructions.d:/etc/acr/instructions.d:ro
       - ./skills.d:/etc/acr/skills.d:ro
@@ -176,10 +176,10 @@ models (`deep`, `gpu`).
 The classifier writes a file (`acr.classification/v1`), and the review reads it:
 
 ```bash
-docker run --rm -i --network acr munafsheikh/ai-code-reviewers-classifier:0.13.1 \
+docker run --rm -i --network acr munafsheikh/ai-code-reviewers-classifier:0.14.0 \
   < change.diff > classification.json
 docker run --rm -i --network acr -v "$PWD/classification.json:/in/c.json:ro" \
-  munafsheikh/ai-code-reviewers:0.13.1 review --classification /in/c.json < change.diff
+  munafsheikh/ai-code-reviewers:0.14.0 review --classification /in/c.json < change.diff
 ```
 
 With this repository's Compose stack: `docker compose run --rm -T classifier < change.diff`.
@@ -217,10 +217,10 @@ The output (`acr.labels/v1`) lists each label with the rule and line behind it. 
 simple `labels` map, such as `db-changes.db_impact`, that later steps can read.
 
 ```bash
-docker run --rm -i --network none munafsheikh/ai-code-reviewers-change-classifiers:0.13.1 \
+docker run --rm -i --network none munafsheikh/ai-code-reviewers-change-classifiers:0.14.0 \
   < change.diff > labels.json
 # with coverage reports of the base and the change (Cobertura or JaCoCo XML, LCOV, coverage.py or istanbul JSON):
-docker run --rm -i --network none -v "$PWD/cov:/in:ro" munafsheikh/ai-code-reviewers-change-classifiers:0.13.1 \
+docker run --rm -i --network none -v "$PWD/cov:/in:ro" munafsheikh/ai-code-reviewers-change-classifiers:0.14.0 \
   --diff - --coverage-before /in/base.xml --coverage-after /in/head.xml < change.diff > labels.json
 ```
 
@@ -310,7 +310,7 @@ Every policy we ship uses `low`, so you see everything. Raise it when you want l
 
 ```bash
 git diff main... | docker run --rm -i --read-only --network none \
-  munafsheikh/ai-code-reviewers:0.13.1 review --profile offline --min-confidence high
+  munafsheikh/ai-code-reviewers:0.14.0 review --profile offline --min-confidence high
 # Minimum confidence: high (from --min-confidence); hidden below it: 1 critical, 1 major
 ```
 

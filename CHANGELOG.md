@@ -4,6 +4,8 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-25
+
 ### Added
 - `docker compose run --rm dev pipeline` runs every GitHub workflow on any machine with Docker: CI with the three review lanes and gate, all security levels, scheduled jobs, model e2e and matrix, release, images, deploy and docs. The workflows call the same jobs. Release jobs rehearse against a throwaway registry and Git remote unless `--publish` is given.
 
