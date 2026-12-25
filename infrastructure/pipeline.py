@@ -678,8 +678,8 @@ def signing(a) -> tuple[list[str], list[str]]:
     return ["--key", str(keys / "cosign.key"), *offline], ["--key", str(keys / "cosign.pub"), "--insecure-ignore-tlog=true"]
 
 
-def verify_signature(ref: str, verify: list[str], out: Path, waits: tuple[int, ...] = (2, 5, 10, 20, 30)) -> None:
-    """Docker Hub can take a few seconds to serve a signature it just accepted, so retry; the last attempt must pass."""
+def verify_signature(ref: str, verify: list[str], out: Path, waits: tuple[int, ...] = (2, 5, 10, 20, 30, 60, 120, 180, 180)) -> None:
+    """Docker Hub can take over a minute to serve a signature it just accepted, so retry for ~10 min; the last attempt must pass."""
     for wait in waits:
         if sh("cosign", "verify", *verify, ref, out=out, ok=()) == 0:
             return
