@@ -11,7 +11,7 @@ from typing import Any
 
 from orchestrator import __version__
 from orchestrator import config as cfg
-from orchestrator.contracts import RESULT_SCHEMA, SEVERITIES, AdapterError, Finding, GenerationRequest, ModelAdapter
+from orchestrator.contracts import RESULT_SCHEMA, SEVERITIES, AdapterError, Finding, GenerationRequest, ModelAdapter, severity_rank
 from orchestrator.engine import artifact, confidence, coverage, gate, instructions, links, parse, prompt
 from orchestrator.engine import diff as diffmod
 from orchestrator.engine.adapters import load_adapter
@@ -218,8 +218,9 @@ NEAR_LINES = 1  # models often cite the line next to the one a rule flagged
 
 
 def merge(findings: list[Finding]) -> list[Finding]:
-    """Deduplicate. A model finding within NEAR_LINES of a rule finding in the same file corroborates
-    that rule finding instead of being reported again: the line is already flagged by a verified check."""
+    """Deduplicate. A model finding within NEAR_LINES of a rule finding in the same file, and no more
+    severe than it, corroborates that rule finding instead of being reported again. A more severe one is
+    kept: folding it in would lower what the gate sees."""
     out: list[Finding] = []
     seen: dict[tuple, Finding] = {}
     rule_at: dict[tuple[str, int], Finding] = {}
@@ -231,7 +232,7 @@ def merge(findings: list[Finding]) -> list[Finding]:
             near = [
                 rule_at[(f.location.path, n)]
                 for n in range(f.location.start_line - NEAR_LINES, f.location.start_line + NEAR_LINES + 1)
-                if (f.location.path, n) in rule_at
+                if (f.location.path, n) in rule_at and severity_rank(rule_at[(f.location.path, n)].severity) >= severity_rank(f.severity)
             ]
             if near:
                 hit = min(near, key=lambda r: (r.category != f.category, abs(r.location.start_line - f.location.start_line)))
