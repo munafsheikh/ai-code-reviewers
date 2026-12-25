@@ -19,7 +19,14 @@ def test_skills_and_models_list(capsys):
 
 def test_models_verify_against_runtime(runtime, capsys):
     assert main(["models", "verify"]) == 0
+    assert "unpinned" not in capsys.readouterr().out
+
+
+def test_models_verify_reports_then_pins_unpinned_models(runtime, unpinned_home, capsys):
+    assert main(["models", "verify"]) == 0
     assert "unpinned (runtime digest" in capsys.readouterr().out
+    assert main(["models", "verify", "--pin"]) == 0
+    assert 'digest = "sha256:' in (unpinned_home / "models/registry/qwen2.5-coder-1.5b.toml").read_text()
 
 
 def test_models_verify_runtime_down(monkeypatch):
@@ -43,7 +50,7 @@ def test_docs_check_is_current(capsys):
     assert main(["docs", "check"]) == 0
 
 
-def test_evolve_report(tmp_path, capsys):
+def test_evolve_report(tmp_path, unpinned_home, capsys):
     p = tmp_path / "proposal.md"
     assert main(["evolve", "--out", str(p)]) == 0
     assert "Improvement proposal" in p.read_text() and "digest unpinned" in p.read_text()

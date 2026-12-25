@@ -23,7 +23,7 @@ hf = "deepseek-ai/DeepSeek-Coder-V2-Lite-Instruct"
 
 [integrity]
 algorithm = "sha256"
-digest = ""                   # pin with: acr models verify --pin (records the runtime-reported digest)
+digest = "sha256:63fb193b3a9b4322a18e8c6b250ca2e70a5ff531e962dbf95ba089b2566f2fa5"
 
 [limits]
 context_tokens = 131072

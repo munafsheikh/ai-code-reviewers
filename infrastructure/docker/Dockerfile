@@ -48,8 +48,11 @@ USER 10001:10001
 FROM ${BASE} AS fake-runtime
 LABEL org.opencontainers.image.title="ai-code-reviewers-fake-runtime" \
       org.opencontainers.image.description="Deterministic model-runtime stand-in for ai-code-reviewers end-to-end tests"
-ENV FAKE_PORT=11434
+ENV FAKE_PORT=11434 \
+    FAKE_REGISTRY=/opt/fake/registry
 COPY --chown=root:root tests/support/fake_runtime.py /opt/fake/fake_runtime.py
+# Reports the pinned digests, so the reviewer's model integrity check passes against it.
+COPY --chown=root:root models/registry/ /opt/fake/registry/
 EXPOSE 11434
 HEALTHCHECK --interval=5s --timeout=3s --retries=10 \
   CMD ["python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:11434/api/tags', timeout=3)"]

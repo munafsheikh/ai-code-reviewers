@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 from orchestrator import config as cfg
 from orchestrator.routing import router
 
@@ -33,8 +35,10 @@ def test_no_fallback_means_rules_only():
 
 
 def test_policy_requiring_pinned_models_rejects_unpinned():
-    routes = router.plan(SEL, profile(), MODELS, {"models": {"require_pinned": True}})
-    assert all(r.model is None for r in routes)
+    policy = {"models": {"require_pinned": True}}
+    unpinned = {i: replace(m, digest="") for i, m in MODELS.items()}
+    assert all(r.model is None for r in router.plan(SEL, profile(), unpinned, policy))
+    assert all(r.model for r in router.plan(SEL, profile(), MODELS, policy))
 
 
 def test_unregistered_runtime_ref_is_allowed_but_marked():

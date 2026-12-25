@@ -4,6 +4,8 @@ import importlib.util
 import json
 from pathlib import Path
 
+from tests.conftest import set_pins
+
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("model_matrix", ROOT / "infrastructure/scripts/model_matrix.py")
 mm = importlib.util.module_from_spec(spec)
@@ -49,6 +51,7 @@ def test_plan_carries_ram_and_pin_records_full_digests_only(tmp_path, capsys):
     reg.mkdir()
     for i in ("qwen2.5-coder-0.5b", "qwen2.5-coder-1.5b"):
         (reg / f"{i}.toml").write_text((ROOT / "models/registry" / f"{i}.toml").read_text())
+    set_pins(reg)
     res = tmp_path / "results"
     full = "b" * 64
     for i, ref, digest in (

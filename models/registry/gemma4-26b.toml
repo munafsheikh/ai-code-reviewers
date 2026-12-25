@@ -23,7 +23,7 @@ hf = "google/gemma-4-26B-A4B-it"
 
 [integrity]
 algorithm = "sha256"
-digest = ""                   # pin with: acr models verify --pin (records the runtime-reported digest)
+digest = "sha256:001e5dafc3c77684c2307ebc6ab8e336e10c9b18eca52acf547d72fc83c3ca8c"
 
 [limits]
 context_tokens = 32768

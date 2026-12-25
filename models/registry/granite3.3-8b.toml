@@ -22,7 +22,7 @@ hf = "ibm-granite/granite-3.3-8b-instruct"
 
 [integrity]
 algorithm = "sha256"
-digest = ""                   # pin with: acr models verify --pin (records the runtime-reported digest)
+digest = "sha256:fd429f23b90980ed1bef53b990894e7b0199331f6ae90c5650240a7d5b70f1f7"
 
 [limits]
 context_tokens = 131072

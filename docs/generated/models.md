@@ -6,24 +6,24 @@ Selection guide: [model selection](../operations/model-selection.md). Pick for a
 
 | Model | Tier | Kind | Params | Arch | Ollama ref | License | Class | Context | Min RAM | Status | Digest |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| `qwen2.5-coder-0.5b` | small | code-instruct | 0.5B | dense | `qwen2.5-coder:0.5b` | Apache-2.0 | permissive | 32768 | 1024 MB | candidate | unpinned |
-| `qwen2.5-coder-1.5b` | small | code-instruct | 1.5B | dense | `qwen2.5-coder:1.5b` | Apache-2.0 | permissive | 32768 | 2048 MB | candidate | unpinned |
-| `qwen3.5-2b` | small | instruct | 2.0B | dense | `qwen3.5:2b` | Apache-2.0 | permissive | 262144 | 2560 MB | candidate | unpinned |
-| `granite3.3-2b` | small | instruct | 2.5B | dense | `granite3.3:2b` | Apache-2.0 | permissive | 131072 | 2560 MB | candidate | unpinned |
-| `llama3.2-3b` | small | instruct | 3.2B | dense | `llama3.2:3b` | Llama 3.2 Community License | open-weight-restricted | 131072 | 3072 MB | candidate | unpinned |
-| `phi4-mini-3.8b` | small | instruct | 3.8B | dense | `phi4-mini:3.8b` | MIT | permissive | 131072 | 4096 MB | candidate | unpinned |
-| `gemma4-e4b` | small | instruct | 4.0B | dense | `gemma4:e4b` | Apache-2.0 | permissive | 32768 | 6144 MB | candidate | unpinned |
-| `qwen3.5-4b` | small | instruct | 4.0B | dense | `qwen3.5:4b` | Apache-2.0 | permissive | 262144 | 4096 MB | candidate | unpinned |
-| `qwen2.5-coder-7b` | large | code-instruct | 7.6B | dense | `qwen2.5-coder:7b` | Apache-2.0 | permissive | 32768 | 6144 MB | candidate | unpinned |
-| `granite3.3-8b` | large | instruct | 8.0B | dense | `granite3.3:8b` | Apache-2.0 | permissive | 131072 | 7168 MB | candidate | unpinned |
-| `qwen3.5-9b` | large | instruct | 9.0B | dense | `qwen3.5:9b` | Apache-2.0 | permissive | 262144 | 8192 MB | candidate | unpinned |
-| `qwen2.5-coder-14b` | large | code-instruct | 14.8B | dense | `qwen2.5-coder:14b` | Apache-2.0 | permissive | 32768 | 11264 MB | candidate | unpinned |
-| `deepseek-coder-v2-lite-16b` | large | code-instruct | 15.7B | moe (2.4B active) | `deepseek-coder-v2:16b` | DeepSeek License | open-weight-restricted | 131072 | 11264 MB | candidate | unpinned |
-| `gpt-oss-20b` | large | reasoning | 21.0B | moe (3.6B active) | `gpt-oss:20b` | Apache-2.0 | permissive | 131072 | 16384 MB | candidate | unpinned |
-| `codestral-22b` | large | code-instruct | 22.2B | dense | `codestral:22b` | Mistral AI Non-Production License | non-production | 32768 | 16384 MB | candidate | unpinned |
-| `devstral-small-2-24b` | large | code-instruct | 24.0B | dense | `devstral-small-2` | Apache-2.0 | permissive | 131072 | 16384 MB | candidate | unpinned |
-| `gemma4-26b` | large | instruct | 26.0B | moe (4.0B active) | `gemma4:26b` | Apache-2.0 | permissive | 32768 | 20480 MB | candidate | unpinned |
-| `qwen3-coder-30b-a3b` | large | code-instruct | 30.5B | moe (3.3B active) | `qwen3-coder:30b` | Apache-2.0 | permissive | 262144 | 20480 MB | candidate | unpinned |
+| `qwen2.5-coder-0.5b` | small | code-instruct | 0.5B | dense | `qwen2.5-coder:0.5b` | Apache-2.0 | permissive | 32768 | 1024 MB | candidate | pinned |
+| `qwen2.5-coder-1.5b` | small | code-instruct | 1.5B | dense | `qwen2.5-coder:1.5b` | Apache-2.0 | permissive | 32768 | 2048 MB | candidate | pinned |
+| `qwen3.5-2b` | small | instruct | 2.0B | dense | `qwen3.5:2b` | Apache-2.0 | permissive | 262144 | 2560 MB | candidate | pinned |
+| `granite3.3-2b` | small | instruct | 2.5B | dense | `granite3.3:2b` | Apache-2.0 | permissive | 131072 | 2560 MB | candidate | pinned |
+| `llama3.2-3b` | small | instruct | 3.2B | dense | `llama3.2:3b` | Llama 3.2 Community License | open-weight-restricted | 131072 | 3072 MB | candidate | pinned |
+| `phi4-mini-3.8b` | small | instruct | 3.8B | dense | `phi4-mini:3.8b` | MIT | permissive | 131072 | 4096 MB | candidate | pinned |
+| `gemma4-e4b` | small | instruct | 4.0B | dense | `gemma4:e4b` | Apache-2.0 | permissive | 32768 | 6144 MB | candidate | pinned |
+| `qwen3.5-4b` | small | instruct | 4.0B | dense | `qwen3.5:4b` | Apache-2.0 | permissive | 262144 | 4096 MB | candidate | pinned |
+| `qwen2.5-coder-7b` | large | code-instruct | 7.6B | dense | `qwen2.5-coder:7b` | Apache-2.0 | permissive | 32768 | 6144 MB | candidate | pinned |
+| `granite3.3-8b` | large | instruct | 8.0B | dense | `granite3.3:8b` | Apache-2.0 | permissive | 131072 | 7168 MB | candidate | pinned |
+| `qwen3.5-9b` | large | instruct | 9.0B | dense | `qwen3.5:9b` | Apache-2.0 | permissive | 262144 | 8192 MB | candidate | pinned |
+| `qwen2.5-coder-14b` | large | code-instruct | 14.8B | dense | `qwen2.5-coder:14b` | Apache-2.0 | permissive | 32768 | 11264 MB | candidate | pinned |
+| `deepseek-coder-v2-lite-16b` | large | code-instruct | 15.7B | moe (2.4B active) | `deepseek-coder-v2:16b` | DeepSeek License | open-weight-restricted | 131072 | 11264 MB | candidate | pinned |
+| `gpt-oss-20b` | large | reasoning | 21.0B | moe (3.6B active) | `gpt-oss:20b` | Apache-2.0 | permissive | 131072 | 16384 MB | candidate | pinned |
+| `codestral-22b` | large | code-instruct | 22.2B | dense | `codestral:22b` | Mistral AI Non-Production License | non-production | 32768 | 16384 MB | candidate | pinned |
+| `devstral-small-2-24b` | large | code-instruct | 24.0B | dense | `devstral-small-2` | Apache-2.0 | permissive | 131072 | 16384 MB | candidate | pinned |
+| `gemma4-26b` | large | instruct | 26.0B | moe (4.0B active) | `gemma4:26b` | Apache-2.0 | permissive | 32768 | 20480 MB | candidate | pinned |
+| `qwen3-coder-30b-a3b` | large | code-instruct | 30.5B | moe (3.3B active) | `qwen3-coder:30b` | Apache-2.0 | permissive | 262144 | 20480 MB | candidate | pinned |
 
 ## Sources
 
