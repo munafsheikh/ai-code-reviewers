@@ -85,7 +85,8 @@ def report(results_dir: str) -> int:
         print(
             f"| `{r['id']}` | `{r['ref']}` | {'yes' if r['pulled'] else 'NO'} | `{(r.get('digest') or '-')[:12]}` | "
             f"{m.get('precision', '-')} | {m.get('recall', '-')} | {m.get('gate_accuracy', '-')} | "
-            f"{degraded}/{len(b.get('cases', []))} | {m.get('latency_ms_p50', '-')} | {ms.get(r['id'], {}).get('license_class', '?')} |"
+            f"{degraded}/{len(b.get('cases', []))} | {m.get('latency_ms_p50', '-')}{' (swap)' if r.get('swap_mb') else ''} | "
+            f"{ms.get(r['id'], {}).get('license_class', '?')} |"
         )
     print(
         "\nPull success verifies the runtime tag exists; the `pinned-manifests` artifact holds the manifests "

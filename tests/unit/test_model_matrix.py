@@ -103,3 +103,14 @@ def test_report_lists_each_unexpected_and_missed_finding(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "| py | unexpected | `svc/a.py:7` | security | major | medium | SQL built by concat |" in out
     assert "| py | missed | `svc/b.py:3` | PY-003 |" in out
+
+
+def test_report_marks_latency_measured_with_swap(tmp_path, capsys):
+    run = tmp_path / "gemma4-26b"
+    run.mkdir()
+    bench = {"metrics": {"precision": 1.0, "latency_ms_p50": 900.0}, "cases": []}
+    (run / "result.json").write_text(
+        json.dumps({"id": "gemma4-26b", "ref": "gemma4:26b", "pulled": True, "digest": "d" * 64, "bench": bench, "swap_mb": 8800})
+    )
+    assert mm.report(str(tmp_path)) == 0
+    assert "| 900.0 (swap) |" in capsys.readouterr().out

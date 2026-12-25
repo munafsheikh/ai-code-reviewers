@@ -3,8 +3,9 @@ name: Model matrix
 # its digest) and runs the benchmark suite through it. PRs evaluate changed manifests that fit
 # the runner; the monthly run and manual runs cover all of them. Jobs for models over 6 GB free
 # the runner's preinstalled toolchains first (~30 GB). Models that need more RAM than the runner
-# has are pulled and pinned but not benchmarked. Results feed model promotion (candidate ->
-# approved) and the monthly evolution proposal; the pinned-manifests artifact records digests.
+# has run with swap on the runner's temp disk, so their latency is not representative. Results
+# feed model promotion (candidate -> approved) and the monthly evolution proposal; the
+# pinned-manifests artifact records digests.
 on:
   pull_request:
     paths: [models/registry/**, .github/workflows/model-matrix.yml, infrastructure/scripts/model_matrix.py]
@@ -89,15 +90,26 @@ jobs:
         run: |
           for attempt in 1 2 3; do docker exec llm-runtime ollama pull "$REF" && exit 0; sleep $((attempt * 10)); done
           exit 1
-      - name: RAM check
+      - name: Memory (adds swap when the model needs more RAM than the runner has)
         id: ram
         if: steps.pull.outcome == 'success'
         run: |
           have=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
-          if [ "$have" -lt "$RAM_MB" ]; then
-            echo "skip=needs ${RAM_MB} MB RAM, runner has ${have}" >> "$GITHUB_OUTPUT"
-            echo "::notice::$ID not benchmarked: needs ${RAM_MB} MB RAM, runner has ${have} MB (pulled and pinned only)"
+          [ "$have" -ge "$RAM_MB" ] && exit 0
+          # The runner's temp disk (/mnt) holds the swap file, so it does not compete with the model on /.
+          swap_mb=$(( RAM_MB - have + 4096 ))
+          free_mnt=$(df -m --output=avail /mnt | tail -1)
+          if [ "$free_mnt" -lt $(( swap_mb + 2048 )) ]; then
+            echo "skip=needs ${RAM_MB} MB RAM, runner has ${have} and /mnt too small for ${swap_mb} MB swap" >> "$GITHUB_OUTPUT"
+            echo "::notice::$ID not benchmarked: not enough RAM or swap space (pulled and pinned only)"
+            exit 0
           fi
+          sudo swapoff -a || true
+          sudo fallocate -l "${swap_mb}M" /mnt/acr-swap && sudo chmod 600 /mnt/acr-swap
+          sudo mkswap /mnt/acr-swap >/dev/null && sudo swapon /mnt/acr-swap
+          free -m
+          echo "swap_mb=$swap_mb" >> "$GITHUB_OUTPUT"
+          echo "::notice::$ID runs with ${swap_mb} MB swap (needs ${RAM_MB} MB, runner has ${have}): latency is not representative"
       - name: Benchmark through the model
         if: steps.pull.outcome == 'success' && steps.ram.outputs.skip == ''
         run: |
@@ -110,10 +122,11 @@ jobs:
         env:
           PULLED: ${{ steps.pull.outcome == 'success' }}
           SKIPPED: ${{ steps.ram.outputs.skip }}
+          SWAP_MB: ${{ steps.ram.outputs.swap_mb }}
         run: |
           mkdir -p "out/matrix/$ID" && chmod 0777 "out/matrix/$ID"
           # Full digest from the runtime API (`ollama list` shows only 12 characters).
-          docker run --rm --network acr-net --entrypoint python -e REF="$REF" -e PULLED="$PULLED" -e SKIPPED="$SKIPPED" -e ID="$ID" \
+          docker run --rm --network acr-net --entrypoint python -e REF="$REF" -e PULLED="$PULLED" -e SKIPPED="$SKIPPED" -e SWAP_MB="$SWAP_MB" -e ID="$ID" \
             -v "$PWD/out/matrix/$ID:/out" acr-reviewer:matrix -c '
           import json, os, urllib.request
           try:
@@ -129,6 +142,8 @@ jobs:
           r = {"id": os.environ["ID"], "ref": ref, "pulled": os.environ["PULLED"] == "true", "digest": digest, "bench": bench}
           if os.environ["SKIPPED"]:
               r["bench_skipped"] = os.environ["SKIPPED"]
+          if os.environ["SWAP_MB"]:
+              r["swap_mb"] = int(os.environ["SWAP_MB"])
           json.dump(r, open("/out/result.json", "w"))
           print(json.dumps({k: v for k, v in r.items() if k != "bench"}))
           ' 
