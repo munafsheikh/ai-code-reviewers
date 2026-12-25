@@ -209,6 +209,13 @@ def prove_offline(a):
     script("infrastructure/scripts/prove-offline.sh", a.image, a.runtime_image, a.diff)
 
 
+@task("verify-claims", "check the README's behaviour claims against a reviewer image (--image, --runtime-image)")
+def verify_claims(a):
+    # The model claims run only when the runtime image exists locally (build it with `runtime`).
+    have_runtime = sh("docker", "image", "inspect", a.runtime_image, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) == 0
+    script("infrastructure/scripts/verify_claims.py", a.image, *([a.runtime_image] if have_runtime else []))
+
+
 @task("security", "secrets, SAST, dependency, Dockerfile and image scans (--image; --what one of them)")
 def security(a):
     script("infrastructure/scripts/security-scan.sh", a.image, a.what or "all")

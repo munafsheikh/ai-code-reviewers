@@ -35,11 +35,8 @@ def report() -> str:
         items.append(("P0", "quality", f"Offline benchmark below threshold: {f}."))
     for path in [root / "compose.yaml", *sorted((root / "infrastructure" / "docker").glob("*Dockerfile*"))]:
         if path.exists():
-            for line in path.read_text().splitlines():
-                m = re.search(r"(?:image:|FROM)\s+(\S+)", line)
-                ref = m.group(1) if m else ""
-                if ref and "@sha256:" not in ref and not ref.startswith(("${", "acr-", "base")) and ref != "scratch":
-                    items.append(("P1", "supply-chain", f"`{path.name}`: `{ref}` is not pinned by digest."))
+            refs = unpinned_images(path.read_text())
+            items += [("P1", "supply-chain", f"`{path.name}`: `{ref}` is not pinned by digest.") for ref in refs]
     bl = json.loads((root / "policies" / "security" / "baseline.json").read_text())
     for e in bl.get("exceptions", []):
         days = (dt.date.fromisoformat(e["expires"]) - dt.date.today()).days
@@ -58,3 +55,22 @@ def report() -> str:
     lines += [f"| {p} | {a} | {t} |" for p, a, t in items] or ["| - | - | No proposals. |"]
     lines += ["", "Each change must pass `docker compose run --rm dev ci` and the benchmark quality gate before merge."]
     return "\n".join(lines) + "\n"
+
+
+def unpinned_images(text: str) -> list[str]:
+    """Image references in a Dockerfile or Compose file that are not pinned by digest.
+
+    Skips `FROM` flags (`--platform=...`), earlier build stages (`FROM app AS x`), build-arg
+    references (`${IMAGE}`, pinned where the ARG is declared) and this project's own local tags.
+    """
+    stages = {m.lower() for m in re.findall(r"^FROM\s+.*?\s+AS\s+(\S+)", text, re.M | re.I)}
+    out = []
+    for line in text.splitlines():
+        m = re.match(r"\s*(?:image:|FROM)\s+(.*)", line, re.I)
+        if not m:
+            continue
+        ref = next((t for t in m.group(1).split() if not t.startswith("--")), "")
+        if not ref or ref.startswith(("${", "$", "acr-")) or ref.lower() in stages | {"scratch"} or "@sha256:" in ref:
+            continue
+        out.append(ref)
+    return out

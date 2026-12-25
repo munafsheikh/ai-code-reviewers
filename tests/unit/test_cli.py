@@ -72,3 +72,19 @@ def test_models_recommend_respects_budget_and_policy(capsys):
     out = capsys.readouterr().out
     assert "llama3.2-3b" not in out and "codestral-22b" not in out and "qwen3-coder-30b-a3b" in out
     assert main(["models", "recommend", "--ram-mb", "256"]) == 1
+
+
+def test_evolve_pin_check_ignores_flags_stages_and_args():
+    from orchestrator.evaluation.evolve import unpinned_images
+
+    dockerfile = (
+        "ARG IMG=ollama/ollama:1@sha256:" + "a" * 64 + "\n"
+        "FROM python:3.13-slim AS base\n"
+        "FROM --platform=$BUILDPLATFORM ${IMG} AS models\n"
+        "FROM base AS app\n"
+        "FROM app AS reviewer\n"
+        "FROM --platform=linux/amd64 alpine:3.20\n"
+        "FROM scratch\n"
+    )
+    assert unpinned_images(dockerfile) == ["python:3.13-slim", "alpine:3.20"]
+    assert unpinned_images("services:\n  a:\n    image: redis:7\n  b:\n    image: acr-reviewer:local\n") == ["redis:7"]
