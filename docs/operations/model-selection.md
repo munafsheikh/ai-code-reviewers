@@ -7,6 +7,10 @@ Nothing here is downloaded until a runtime pulls it.
 
 ## Pick by machine
 
+> **Disclaimer:** this table goes by memory, not by measured speed or quality. A model that fits can
+> still be too slow on a CPU to answer within a profile's `call_timeout_s`; see the
+> [matrix results](#matrix-results-2026-12-25).
+
 | Memory available to the model | Small tier (every diff) | Large tier (architecture, performance) | Profile |
 |---|---|---|---|
 | ≤ 4 GB (CI runner, Raspberry-class) | `qwen2.5-coder-0.5b`, `qwen2.5-coder-1.5b` | — | `fast`, `balanced` |
@@ -35,6 +39,36 @@ Measured on CPU ([tiny-verify experiment](../../benchmarks/experiments/tiny-veri
 
 For semantic review that adds real findings, plan for 7B and up (`deep`, `gpu`); larger models
 were not part of this experiment.
+
+> **Disclaimer:** the 7B-and-up advice is an expectation, not a result: no benchmark here has shown
+> it yet. The false-positive counts above are from 14 fixtures; on the 17 fixtures below,
+> `qwen2.5-coder-1.5b` added one false positive and `qwen2.5-coder-0.5b` added 13.
+
+### Matrix results (2026-12-25)
+
+[Model matrix run](https://github.com/munafsheikh/ai-code-reviewers/actions/runs/51763874005): `balanced` profile
+(120 s per call), `evaluation` policy, 17 fixtures, CPU-only GitHub runner with 16 GB of RAM.
+
+| Model | Precision | Gate accuracy | Degraded cases | p50 per case |
+|---|---|---|---|---|
+| `qwen2.5-coder-1.5b` | 0.98 | 0.53 | 0/17 | 2.4 s |
+| `qwen3.5-2b` | 0.95 | 0.59 | 0/17 | 93 s |
+| `qwen3.5-4b` | 0.93 | 0.59 | 0/17 | 225 s |
+| `qwen2.5-coder-0.5b` | 0.83 | 0.35 | 0/17 | 3.0 s |
+| `deepseek-coder-v2-lite-16b` | 0.82 | 0.59 | 0/17 | 15 s |
+| `llama3.2-3b` | 0.81 | 0.29 | 0/17 | 22 s |
+| `granite3.3-2b` | 0.56 | 0.35 | 0/17 | 48 s |
+| `phi4-mini-3.8b`, `qwen2.5-coder-7b` | not valid | not valid | 10/17 | - |
+| `granite3.3-8b` | not valid | not valid | 14/17 | - |
+| `gemma4-e4b`, `qwen2.5-coder-14b`, `qwen3.5-9b` | not valid | not valid | 17/17 | - |
+| `codestral-22b`, `devstral-small-2-24b`, `gemma4-26b`, `gpt-oss-20b`, `qwen3-coder-30b-a3b` | not run | not run | - | - |
+
+- A degraded case is scored on the rules alone, so a fully degraded model shows precision 1.0 in the
+  raw report. That is not the model's score. Timings point to the 120 s call limit as the cause.
+- Recall was 1.0 for every model because the fixtures expect rule-level findings and the rules
+  always run. It says nothing about the model.
+- The last row needs more memory than the runner has.
+- `laptop`, `deep` and `gpu` were not measured. They allow longer calls (300 to 600 s).
 
 ## Families
 
@@ -72,8 +106,8 @@ why (`run.routing[].reason`, `degraded: true`).
    model, all in parallel. Each pulls the tag on a GitHub runner (proving it exists), records
    its full digest, runs the benchmark suite through the model and publishes a comparison
    table. Jobs for models over 6 GB free the runner's preinstalled toolchains first, which fits
-   every registered model; models that need more RAM than the runner's 16 GB are pulled and
-   pinned but not benchmarked.
+   every registered model; models that need more RAM than the runner reports (just under 16 GB,
+   so a 16384 MB requirement does not fit) are pulled and pinned but not benchmarked.
 2. Pin: the run's `pinned-manifests` artifact holds the manifests with those digests recorded
    (its step summary shows the diff); copy them into a PR. On your own trusted runtime,
    `acr models verify --pin` does the same.

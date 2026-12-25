@@ -25,6 +25,11 @@ Documentation: **https://munafsheikh.github.io/ai-code-reviewers/**
 ([getting started](docs/usage/getting-started.md) · [examples](docs/usage/examples.md) ·
 [customize](docs/usage/customize.md) · [prove your code stays local](docs/usage/privacy.md)).
 
+> **Disclaimer (2026-12-25):** the documentation site above returns 404 until GitHub Pages is enabled
+> for this repository. The linked files are the same content. All registered models are still
+> `candidate`: most have not produced a valid benchmark on ordinary CPU hardware
+> ([results](docs/operations/model-selection.md#matrix-results-2026-12-25)).
+
 ## Quick start
 
 Only Docker is required, and only the pulls use the network.
@@ -173,8 +178,10 @@ secrets (optional `DOCKERHUB_NAMESPACE` variable).
 | GitLab | [`integrations/gitlab/acr.gitlab-ci.yml`](integrations/gitlab/acr.gitlab-ci.yml) |
 | Firefly | [`integrations/firefly`](integrations/firefly/README.md) — replaces `ReviewGate.java`, legacy-compatible |
 
-All adapters run the same image and the same commands, so behaviour is identical across CI
-systems.
+All adapters run the same reviewer image, so the same diff and profile go through the same engine.
+
+> **Disclaimer:** only the GitHub Actions adapter is exercised by this repository's CI. The Azure
+> DevOps and GitLab templates have no automated test here; try them on a test project first.
 
 ## Development
 
