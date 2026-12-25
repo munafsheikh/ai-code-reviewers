@@ -9,13 +9,16 @@ integrity of released images · the host running the stack.
 ## Trust boundaries
 
 ```mermaid
-flowchart LR
-  U[Untrusted: diff content,<br/>repo config, model output] -->|data only| E[Engine]
-  E -->|allow-listed HTTP| R[Model runtime]
+flowchart TB
+  U[Untrusted input] -->|data only| E[Engine]
+  O[Operator settings] --> E
+  E -->|allowed hosts only| R[Model runtime]
+  E --> Out[Report and decision]
   R -.->|pull only| I[(Model registry)]
-  O[Operator config:<br/>profiles, policies, wrappers] --> E
-  E --> Out[Reports / gate]
 ```
+
+- **Untrusted:** the diff, settings inside the reviewed repository, and everything the model says.
+- **Trusted:** the operator's profiles, policies and wrappers.
 
 ## Threats and controls
 
@@ -32,8 +35,8 @@ flowchart LR
 | T9 | Container escape / host impact (E) | uid 10001, read-only rootfs, `cap_drop: ALL`, `no-new-privileges`, loopback-only port, resource limits | `tests/end-to-end/compose_e2e.sh` |
 | T10 | Supply chain (T) | Stdlib-only runtime; actions pinned by SHA, images by digest (`check_pins.py`); SBOM + SBOM diff; trivy gate; cosign keyless signing; Dependabot | `security.yml`, `release.yml` |
 | T11 | Silent weakening of gates (R) | Baseline/trivy exceptions need reason, owner, expiry; expired ones fail `check_exceptions.py`; CODEOWNERS on `policies/` and fixtures; fixture checksums | `validate`, `scheduled.yml` |
-| T13 | Prompt injection makes the classifier stage wave a file past the model review (T) | The classification can only narrow the model review: rules always run, `never_skip` categories (default `security`) are always reviewed, unknown paths or labels and any failure keep every category, coverage reports only what a model examined, and an invalid classification file exits 2 | `test_classification_narrows_the_review_but_never_security_or_rules`, `test_invalid_documents_are_refused`, `test_cli_refuses_an_invalid_classification` |
-| T14 | A crafted change makes a change classifier under-report it (T) | Rules only, no model to talk round. Each label declares a failure value that errs towards scrutiny (a failed DB classifier reports `destructive`, missing or unreadable coverage reports give `unknown`, a failure never yields `docs_only`); the selector fails open by running every classifier; coverage reports are read with regexes, not an XML parser, and entity declarations are refused; the stage runs with no network | `test_broken_classifier_fails_towards_scrutiny`, `test_selector_failure_runs_every_classifier`, `test_coverage_rejects_unknown_or_entity_reports`, `labels bench --gate` |
+| T13 | Prompt injection makes the classifier stage wave a file past the model review (T) | The classifier can only narrow the model review. Rules always run, and `never_skip` categories (default `security`) are always reviewed. Unknown paths, unknown labels and failures keep every category. Coverage counts only what a model examined. An invalid classification file exits 2 | `test_classification_narrows_the_review_but_never_security_or_rules`, `test_invalid_documents_are_refused`, `test_cli_refuses_an_invalid_classification` |
+| T14 | A crafted change makes a change classifier under-report it (T) | Rules only, so there is no model to persuade, and no network. A failed label takes its more careful value: `destructive` for the database, `unknown` for coverage, never `docs_only`. If the selector fails, every classifier runs. Coverage reports are read with regexes, not an XML parser, and entity declarations are refused | `test_broken_classifier_fails_towards_scrutiny`, `test_selector_failure_runs_every_classifier`, `test_coverage_rejects_unknown_or_entity_reports`, `labels bench --gate` |
 | T12 | Corrupted cache returns attacker content (T) | Content-addressed, sha256-verified entries; atomic writes; corrupt entries evicted | `test_cache_roundtrip_and_corruption_self_heals` |
 
 ## Residual risks

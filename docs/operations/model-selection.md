@@ -1,9 +1,10 @@
 # Model selection
 
-The registry (`models/registry/`, catalog in [models](../generated/models.md)) covers small
-CPU-friendly models through 30B-class MoE models for GPU hosts. Every manifest records
-license, license class, parameter count, architecture, the runtime tag and the sources used.
-Nothing here is downloaded until a runtime pulls it.
+The registry (`models/registry/`) lists the models you can use, from small ones for a CPU to
+30B-class ones for a GPU. Each entry records its license, size, architecture and sources. See the
+[full list](../generated/models.md).
+
+Nothing is downloaded until a runtime pulls it.
 
 ## Pick by machine
 
@@ -18,27 +19,28 @@ Nothing here is downloaded until a runtime pulls it.
 | 16 GB (laptop / 12 GB GPU) | `qwen3.5-4b` | `qwen3.5-9b`, `qwen2.5-coder-14b` | `laptop` |
 | 24–32 GB (workstation GPU) | `qwen2.5-coder-7b` | `qwen3-coder-30b-a3b`, `devstral-small-2-24b`, `gpt-oss-20b` | `gpu` |
 
-`acr models recommend --ram-mb <MB> [--policy strict]` applies the same logic to the registry.
-It prefers code-specialised models, then size, which is a proxy for quality and not a
-measurement. Adopt a model only after it passes the benchmark gate on your fixtures.
+To get a suggestion for your machine, run `acr models recommend --ram-mb <MB> [--policy strict]`. It
+prefers models made for code, then larger ones. Size is only a rough guide to quality, so test a
+model on your own fixtures before you adopt it.
 
 ## What small models are good for
 
 Measured on CPU ([tiny-verify experiment](../../benchmarks/experiments/tiny-verify/README.md),
 2026-11-25):
 
-- **Open review at 0.5B is noisy.** `qwen2.5-coder-0.5b` added 11 false positives across the 14
-  benchmark fixtures, including a critical one, and blocked clean diffs (gate accuracy 0.64). Use
-  `fast` where rules carry the gate and model findings are read as hints.
-- **1.5B is safe but adds little.** `qwen2.5-coder-1.5b` (`balanced`) added no false positives
-  and no findings beyond the rules.
-- **Yes/no adjudication does not rescue them.** Asked one narrow question per candidate, models
-  from 135M to 1.5B scored at or barely above "flag everything" (F1 0.667), with or without
-  worked examples. Structural questions are therefore answered by analyzers; semantic ones
-  (is this value a secret, is this double money) stay with high-precision rules.
+- **0.5B is noisy.** `qwen2.5-coder-0.5b` added 11 false alarms across the 14 benchmark fixtures,
+  one of them critical. It also blocked clean changes (gate accuracy 0.64). With `fast`, rely on
+  the rules and treat model findings as hints.
+- **1.5B is safe but adds little.** `qwen2.5-coder-1.5b` (`balanced`) raised no false alarms, but
+  found nothing the rules had missed.
+- **Yes/no questions do not help.** We asked models from 135M to 1.5B one narrow question at a time.
+  They did about as well as flagging everything (F1 0.667), with or without examples.
 
-For semantic review that adds real findings, plan for 7B and up (`deep`, `gpu`); larger models
-were not part of this experiment.
+So analyzers answer questions about code structure. Precise rules handle questions of meaning, such
+as whether a value is a secret.
+
+For a model that adds real findings, plan for 7B or more (`deep`, `gpu`). This experiment did not
+test larger models.
 
 > **Disclaimer:** the 7B-and-up advice is an expectation, not a result: no benchmark here has shown
 > it yet. The false-positive counts above are from 14 fixtures; on the 17 fixtures below,
@@ -97,30 +99,31 @@ instruction following and structured JSON output.
 | `open-weight-restricted` | custom terms with use restrictions (Llama, DeepSeek) | allowed | refused | allowed |
 | `non-production` | evaluation-only weights | refused | refused | allowed |
 
-A refused model is never silently swapped: the route goes rules-only and the result says
-why (`run.routing[].reason`, `degraded: true`).
+If a policy refuses a model, it is never swapped for another one. That part of the review uses rules
+only, and the result says why (`run.routing[].reason`, `degraded: true`).
 
 ## Verifying a model
 
-1. `Model matrix` workflow (manual, monthly, and on PRs that change a manifest): one job per
-   model, all in parallel. Each pulls the tag on a GitHub runner (proving it exists), records
-   its full digest, runs the benchmark suite through the model and publishes a comparison
-   table. Jobs for models over 6 GB free the runner's preinstalled toolchains first, which fits
-   every registered model; models that need more RAM than the runner's 16 GB run with swap
-   on the runner's temp disk, so their latency column (marked "swap") is not representative.
-2. Pin: the run's `pinned-manifests` artifact holds the manifests with those digests recorded
-   (its step summary shows the diff); copy them into a PR. On your own trusted runtime,
-   `acr models verify --pin` does the same.
-3. Promote `status = "candidate"` to `"approved"` in a PR that links the matrix run.
+1. **Test it.** The `Model matrix` workflow tests every model in parallel. It runs monthly, by hand,
+   and on PRs that change a manifest. Each job pulls the model, records its digest and runs the
+   benchmarks. The workflow then publishes a comparison table.
+2. **Pin it.** The run's `pinned-manifests` artifact has the manifests with the digests filled in.
+   Copy them into a PR. On a runtime you trust, `acr models verify --pin` does the same.
+3. **Approve it.** Change `status` from `"candidate"` to `"approved"` in a PR that links to the run.
+
+Ignore the latency of models marked "swap" in the table. They need more than the runner's 16 GB of
+memory, so they run from disk.
 
 Newer model families need a recent runtime; the platform pins Ollama 0.40.11.
 
 ## Other runtimes
 
-Manifests carry a Hugging Face id (`source.hf`). With `ACR_WRAPPER=llama-cpp`, the engine
-sends that id to any OpenAI-compatible server: llama.cpp `llama-server`, vLLM, LM Studio,
-LocalAI. Load the corresponding weights (GGUF for llama.cpp, safetensors for vLLM) on that
-server and allow its host with `ACR_ALLOWED_HOSTS`.
+You can use any server with an OpenAI-compatible API, such as llama.cpp `llama-server`, vLLM,
+LM Studio or LocalAI:
+
+1. Load the model on that server (GGUF for llama.cpp, safetensors for vLLM).
+2. Set `ACR_WRAPPER=llama-cpp`. The engine then sends the model's Hugging Face id (`source.hf`).
+3. Add the server's host to `ACR_ALLOWED_HOSTS`.
 
 ## Sources
 

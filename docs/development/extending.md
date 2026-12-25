@@ -2,22 +2,33 @@
 
 ## Add a rule (deterministic)
 
-1. Add a `[[rules]]` entry to a skill's `skill.toml`: `id` (`ABC-123`, unique), `title`, `severity`,
-   `confidence`, `pattern` (Python regex), optional `unless`, `languages`, `scope = "block"` for
-   multi-line patterns, `explanation`, `remediation`, and **`examples.match` / `examples.no_match`**.
-2. `python -m orchestrator validate` — every example is executed; a rule that does not behave as
-   declared fails validation.
-3. Add a benchmark fixture proving the rule fires on a realistic diff (below). `acr evolve` lists
-   rules without fixtures.
+1. Add a `[[rules]]` entry to a skill's `skill.toml`:
+
+    | Field | Meaning |
+    |---|---|
+    | `id` | Unique, like `ABC-123` |
+    | `title`, `explanation`, `remediation` | What the reader sees |
+    | `severity`, `confidence` | How bad it is, and how sure the rule is |
+    | `pattern` | A Python regular expression |
+    | `examples.match`, `examples.no_match` | Text that must and must not match |
+    | `unless`, `languages` | Optional limits |
+    | `scope = "block"` | Optional, for patterns that span several lines |
+
+2. Run `python -m orchestrator validate`. It tests every example, and fails if the rule does not
+   behave as declared.
+3. Add a [benchmark fixture](#benchmark-fixtures-protected) that shows the rule working on a
+   realistic diff. `acr evolve` lists rules without one.
 
 Use `confidence = "high"` only when a match is almost certainly a defect; those findings are
 reported as `verified`.
 
 ### Confirm candidates with an analyzer (structural questions)
 
-When the question is decidable from syntax ("does this call pass `timeout=`?", "is this query
-an f-string?", "is this `$VAR` quoted?"), keep the regex broad and name an analyzer from
-`orchestrator/engine/analyzers.py`:
+Some questions can be answered from the code's structure: does this call pass `timeout=`? Is this
+query an f-string? Is this `$VAR` quoted?
+
+For these, use a broad pattern to find candidates and an analyzer from
+`orchestrator/engine/analyzers.py` to check each one:
 
 ```toml
 pattern = '\.execute(?:many)?\s*\('
@@ -25,82 +36,112 @@ analyzer = "python.sql-built-string"
 analyzer_fallback = "drop"   # or "keep" (default): what to do when the added lines do not parse
 ```
 
-The analyzer sees the block of consecutive added lines around the candidate. A confirmed
-candidate is reported at `high` confidence (`verified`), a rejected one is dropped, and an
-undecidable one follows `analyzer_fallback`. Examples are validated through the analyzer too, so
-multi-line `examples.match` strings (`"r = requests.post(\n    url,\n)"`) are supported.
-Analyzers are stdlib-only, never execute the reviewed code, and need unit tests in
-`tests/unit/test_analyzers.py`.
+The analyzer reads the added lines around the candidate, then decides:
 
-Prefer an analyzer to a model prompt for structural questions: in
-[the tiny-verify experiment](../../benchmarks/experiments/tiny-verify/README.md) deterministic
-verifiers scored F1 1.0 on structural cases where models of 135M–1.5B parameters scored 0.0–0.68.
+| Answer | Result |
+|---|---|
+| Confirmed | Reported at `high` confidence, as `verified` |
+| Rejected | Dropped |
+| Cannot tell | Follows `analyzer_fallback` |
+
+Examples go through the analyzer too, so an example can span several lines:
+`"r = requests.post(\n    url,\n)"`.
+
+An analyzer uses only the standard library and never runs the reviewed code. It needs unit tests
+in `tests/unit/test_analyzers.py`.
+
+For questions about structure, prefer an analyzer to a model. In
+[the tiny-verify experiment](../../benchmarks/experiments/tiny-verify/README.md), analyzers scored
+F1 1.0. Models of 135M–1.5B parameters scored 0.0–0.68.
 
 ## Add a companion rule (diff-level)
 
-Line rules see one added line at a time. A `[[companions]]` entry instead checks the whole diff:
-it fires when a file matching `when` changed (and, if `pattern` is set, an added line in it
-matches) but **no** file matching `requires` changed in the same diff. Fields: `id`, `title`,
-`severity`, `confidence`, `when`, `requires`, optional `pattern`, `explanation`, `remediation`, and
-`examples.flag` / `examples.pass`. Each example is a simulated diff
-(`{files = [...], line = "..."}`) that validation runs. The skill's `exclude_globs` apply to
-triggering files only.
+A normal rule reads one added line at a time. A companion rule reads the whole diff. It says: *if
+this file changed, that file should change too*.
 
-`documentation.sync` (`DOC-001`…`DOC-004`) uses these to block user-facing changes (build/CI/deploy
-definitions, new make targets, CLI options and env vars, schemas/APIs) that arrive without a
-README, docs or CHANGELOG change. Pin bumps (`uses:`, `FROM`, `image:`) and tests do not trigger it.
+A `[[companions]]` entry fires when:
+
+1. a changed file matches `when`;
+2. an added line in it matches `pattern`, if you set one;
+3. **no** changed file matches `requires`.
+
+It has the same descriptive fields as a rule. Its examples are `examples.flag` and
+`examples.pass`. Each one is a small simulated diff: `{files = [...], line = "..."}`. The skill's
+`exclude_globs` apply only to the files that trigger the rule.
+
+The skill `documentation.sync` (`DOC-001`…`DOC-004`) works this way. It blocks changes that affect
+users but come without a README, docs or CHANGELOG change. Tests and version updates (`uses:`,
+`FROM`, `image:`) do not trigger it.
 
 ## Add an expectation (document-level)
 
-Line rules find what is present. An `[[expects]]` entry finds what is missing: it reads each
-matching file as one document and fires when `pattern` is **not** found. Optional `when` limits it
-to documents that match (e.g. issues labelled `bug`); `unless` exempts documents. Fields: `id`,
-`title`, `severity`, `confidence`, `pattern`, optional `when` / `unless`, `explanation`,
-`remediation`, and `examples.flag` / `examples.pass` (whole documents, run by validation). The
-finding is reported at the document's first line.
+A normal rule finds something that is there. An expectation finds something that is **missing**.
+
+An `[[expects]]` entry reads each matching file as one document, and fires when `pattern` is not
+found:
+
+- `when` (optional) limits it to matching documents, such as issues labelled `bug`.
+- `unless` (optional) skips documents.
+- `examples.flag` and `examples.pass` are whole documents.
+
+It has the same descriptive fields as a rule. The finding points at the first line of the document.
 
 ## Lifecycle artifacts
 
-Work items other than code are reviewed as one added file at a virtual path starting with `@`.
-`acr review --issue` renders a GitHub issue as `@issue/<number>`: a `# title` line, `Labels:`
-and `Issue:` lines, a blank line, then the body. Rules, expectations and model prompts see that
-text; findings link to the issue and carry `location.anchor`, the nearest heading.
+The reviewer can also read work items that are not code, such as issues. It treats each one as an
+added file whose path starts with `@`.
 
-Artifacts are opt-in: a skill reaches them only through a `file_globs` entry starting with `@`
-(`refinement.issue` uses `@issue/*`), so code skills with `*` never review an issue. Coverage
-reports them as kind `artifact`, and each needs a check from its stage's category
-(`refinement` for issues).
+For example, `acr review --issue` turns a GitHub issue into `@issue/<number>`. The text is a
+`# title` line, then `Labels:` and `Issue:` lines, a blank line and the body. Findings link to the
+issue, and `location.anchor` holds the nearest heading.
+
+A skill reads these items only if one of its `file_globs` starts with `@`. The skill
+`refinement.issue` uses `@issue/*`. A code skill with `*` never reads an issue.
+
+In the coverage report, their kind is `artifact`. Each needs a check from its own category, which
+is `refinement` for issues.
 
 ## Categories and coverage
 
-Every skill has one `category`. Code categories: `security`, `code-quality`, `architecture`,
-`performance`, `maintainability`, `testing`. Documentation category: `documentation`:
-`documentation.sync` (code changed, docs did not) and `documentation.content` (defects inside docs:
-placeholders `DOC-101`, conflict markers `DOC-102`, machine-local paths `DOC-103`, insecure links
-`DOC-104`; plus a model prompt for docs that contradict the code).
+Every skill has one category:
 
-Each review records `run.coverage`: for every changed file, which categories actually examined it
-(a rule or companion applies, or its prompt reached an available model). Files matching
-`*.md`, `*.rst`, `*.adoc`, `docs/*` need a `documentation` check; every other file needs a code
-check. With `[gate] require_coverage = true` (`default`, `strict`) an uncovered file blocks the
-review, so a profile that drops a category, or a file type no skill understands, cannot pass
-silently. A new skill should therefore cover a file type or category the existing ones miss.
+| Files | Categories |
+|---|---|
+| Code | `security`, `code-quality`, `architecture`, `performance`, `maintainability`, `testing` |
+| Documentation (`*.md`, `*.rst`, `*.adoc`, `docs/*`) | `documentation` |
+
+Two skills cover documentation:
+
+- `documentation.sync`: the code changed but the docs did not.
+- `documentation.content`: problems inside the docs. These are placeholders (`DOC-101`), conflict
+  markers (`DOC-102`), paths from someone's machine (`DOC-103`) and insecure links (`DOC-104`). A
+  model prompt also looks for docs that contradict the code.
+
+**Coverage.** Each review records in `run.coverage` which categories really checked each file. A
+documentation file needs a `documentation` check. Any other file needs a code check.
+
+With `[gate] require_coverage = true` (in `default` and `strict`), a file that nothing checked
+blocks the review. So a missing category or an unknown file type cannot pass unnoticed. When you
+add a skill, aim for a file type or category that is not covered yet.
 
 ## Add a skill
 
-Create `skills/<area>/<name>/skill.toml` (`acr.skill/v1`, schema in
-[schemas](../generated/schemas.md)). A skill can have rules, a prompt, or both. `tier = "small"`
-or `"large"` selects the model tier for its prompt; `"none"` means rules only. Prompt text in
-`prompt.md` describes *what to look for*; the engine supplies the output contract and the
-prompt-injection guard. Select it in a profile via `skills = ["<id>" | "<glob>"]`.
+1. Create `skills/<area>/<name>/skill.toml` (`acr.skill/v1`, see [schemas](../generated/schemas.md)).
+2. Add rules, a prompt, or both.
+3. Set `tier` to the model size its prompt needs: `"small"`, `"large"`, or `"none"` for rules only.
+4. In `prompt.md`, describe *what to look for*. The engine adds the output format and the protection
+   against prompt injection.
+5. Select the skill in a profile: `skills = ["<id>" | "<glob>"]`.
 
 ## Add a model
 
-Add `models/registry/<id>.toml` (`acr.model/v1`): source and runtime ref, license, context
-limit, resources, capabilities, `status = "candidate"`. On a trusted runtime run
-`acr models verify --pin` to record the digest. Promote to `approved` only after
-`acr bench --profile balanced --gate` with the model, reviewed in a PR.
-Never add weights to Git.
+1. Add `models/registry/<id>.toml` (`acr.model/v1`) with its source, license, context limit,
+   resources and capabilities. Set `status = "candidate"`.
+2. On a runtime you trust, run `acr models verify --pin` to record its digest.
+3. Run `acr bench --profile balanced --gate` with the model.
+4. Change the status to `approved` in a reviewed PR.
+
+Never add model weights to Git.
 
 ## Add a wrapper
 
@@ -121,10 +162,14 @@ See [wrappers/custom/README.md](../../wrappers/custom/README.md). Contract tests
 
 ## Benchmark fixtures (protected)
 
-`benchmarks/fixtures/<case>/` holds `diff.patch`, `expected.json` (`path`, `line`, `rule_id`
-or `category`) and `case.toml` (`description`, `expected_gate`). After adding or changing a
-fixture run `python -m orchestrator bench --update-manifest`; CI rejects fixture changes that do
-not update `MANIFEST.sha256`, and CODEOWNERS requires owner review for the directory.
+Each folder `benchmarks/fixtures/<case>/` holds three files:
+
+- `diff.patch`: the change.
+- `expected.json`: the findings to expect (`path`, `line`, and `rule_id` or `category`).
+- `case.toml`: a `description` and the `expected_gate`.
+
+After you add or change one, run `python -m orchestrator bench --update-manifest`. CI rejects the
+change if `MANIFEST.sha256` is out of date. An owner must review changes in this folder.
 
 ## Local workflow
 

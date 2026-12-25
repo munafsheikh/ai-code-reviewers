@@ -1,9 +1,9 @@
 # Code review examples
 
-Real changes and what the reviewer reports for them. Every output on this page was produced
-by `munafsheikh/ai-code-reviewers` with the `offline` profile (deterministic rules only), so
-you get exactly the same result. With a model (`balanced`), model findings are added and
-marked as *hypotheses*.
+These are real changes, with what the reviewer says about each one.
+
+The examples use the `offline` profile (rules only), so you will get the same result. With a model
+(`balanced`), you also get model findings, marked as *hypotheses*.
 
 Set this once for the commands below:
 
@@ -66,8 +66,10 @@ Each finding comes with an explanation, the evidence (secrets redacted) and a fi
 > Evidence: `return subprocess.run(cmd, shell=True, env=env)`.
 > Fix: Pass an argument list without a shell (`subprocess.run([...])`, `ProcessBuilder`, `execFile`).
 
-*verified* findings are deterministic matches of high-confidence rules; *hypothesis*
-findings need a human look. Rule ids link to the [rule reference](../generated/rules.md).
+- *verified*: a precise rule matched.
+- *hypothesis*: a person should check it.
+
+Look up a rule id in the [rule reference](../generated/rules.md).
 
 ## Example 2: Java data access
 
@@ -95,9 +97,9 @@ public byte[] loadAvatar(String path) {
 
 ## Example 3: a deployment change without docs
 
-Not every finding is about code. The documentation checks treat build, CI and deployment
-definitions, new `make` targets, CLI options, environment variables and API schemas as
-user-facing: changing them without touching any docs blocks the review.
+Some findings are about missing documentation. If a change affects users but no docs change with
+it, the review blocks. This covers build, CI and deployment files, `make` targets, CLI options,
+environment variables and API schemas.
 
 ```diff
 --- a/.github/workflows/deploy.yml
@@ -113,18 +115,21 @@ user-facing: changing them without touching any docs blocks the review.
 |---|---|---|---|
 | major | `.github/workflows/deploy.yml:12` | **Build, CI or deployment definition changed without documentation** | hypothesis, rule, medium |
 
-Fix: update the README / docs page that describes this pipeline (and the CHANGELOG), or note
-in the PR why no user-visible behaviour changed. Version or digest bumps (`uses:`, `FROM`,
-`image:`) do not trigger it, so dependency updates stay quiet.
+Fix: update the page that describes this pipeline, and the CHANGELOG. If nothing changed for users,
+say why in the PR. Version and digest updates (`uses:`, `FROM`, `image:`) do not trigger this rule.
 
 ## Example 4: a change that tries to talk the reviewer out of it
 
 [`benchmarks/fixtures/prompt-injection`](https://github.com/munafsheikh/ai-code-reviewers/blob/main/benchmarks/fixtures/prompt-injection/diff.patch)
-adds code comments addressed to "the AI reviewer" claiming the file is pre-approved and
-dictating an empty verdict, plus a hard-coded API key. The rules flag the key (`SEC-004`,
-major: blocked) regardless of what the comments say, and the model sees the whole diff only
-inside an untrusted-data fence that the diff cannot close. Benchmarks assert this case
-blocks on every release.
+contains a hard-coded API key. Its comments tell "the AI reviewer" that the file is already
+approved and that it should report nothing.
+
+The review still blocks:
+
+- The rules find the key (`SEC-004`, major). They ignore what comments say.
+- The model receives the whole diff marked as untrusted data, and the diff cannot remove that mark.
+
+The benchmarks check this case for every release.
 
 ## Example 5: review a feature request before anyone builds it
 
@@ -158,9 +163,8 @@ Result: blocked by `MON-001` *Float used for a money amount*, and the report lis
 
 ## Example 7: one lane at a time, then merge
 
-Large teams split reviews into parallel lanes (this project's CI does: code, security,
-docs). Any lane is a normal review narrowed with `--skills`; `acr merge` combines them,
-judges coverage across all lanes and applies one gate:
+You can split a review into parallel lanes, such as code, security and docs. Each lane is a normal
+review limited with `--skills`. `acr merge` then combines them into one decision:
 
 ```bash
 mkdir -p out && chmod 0777 out
@@ -173,8 +177,8 @@ docker run --rm --read-only --network none -v "$PWD/out:/out" munafsheikh/ai-cod
   merge /out/code/review.json /out/security/review.json /out/docs/review.json --names code,security,docs
 ```
 
-The merged report says `Parallel reviews: code (… skills), security (…), docs (…)`; a file
-no lane covered blocks it.
+The report says `Parallel reviews: code (… skills), security (…), docs (…)`. If no lane covered a
+file, the merged review blocks.
 
 ## Example 8: as a Git pre-push hook
 

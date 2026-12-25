@@ -11,14 +11,23 @@ strict: true
 
 theme:
   name: material
-  features: [navigation.sections, navigation.top, content.code.copy, search.suggest]
+  custom_dir: theme   # our colours, fonts and home page on top of Material
+  font: false         # bundled in the theme, so readers make no requests to a font service
+  logo: assets/acr/logo.svg
+  favicon: assets/acr/logo.svg
+  features: [navigation.tabs, navigation.sections, navigation.top, navigation.footer, content.code.copy, search.suggest]
   palette:
-    - media: "(prefers-color-scheme: light)"
-      scheme: default
-      toggle: {icon: material/brightness-7, name: Dark mode}
-    - media: "(prefers-color-scheme: dark)"
-      scheme: slate
+    - scheme: slate
+      primary: custom
+      accent: custom
       toggle: {icon: material/brightness-4, name: Light mode}
+    - scheme: default
+      primary: custom
+      accent: custom
+      toggle: {icon: material/brightness-7, name: Dark mode}
+
+extra_css: [assets/acr/theme.css]
+extra_javascript: [assets/acr/holo.js]
 
 markdown_extensions:
   - admonition
@@ -44,6 +53,7 @@ validation:
 
 nav:
   - Home: index.md
+  - For business: business/quick-start.md
   - Using it:
       - Getting started: usage/getting-started.md
       - Code review examples: usage/examples.md

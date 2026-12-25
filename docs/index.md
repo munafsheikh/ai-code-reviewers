@@ -1,8 +1,14 @@
+---
+template: home.html
+hide: [navigation, toc]
+---
+
 # ai-code-reviewers
 
-Free, open-source, offline code review with local language models, deterministic rules and
-policy-driven quality gates. Everything runs in containers on your machine or your CI runner:
-no paid APIs, no telemetry, and the code under review never leaves the machine.
+Free, open-source code review that runs on your own machine or CI runner. There are no paid
+APIs and no telemetry, and your code never leaves the machine.
+
+Try it on your branch:
 
 ```bash
 git diff main... | docker run --rm -i --read-only --network none \
@@ -11,63 +17,41 @@ git diff main... | docker run --rm -i --read-only --network none \
 
 | Start here | |
 |---|---|
-| [Getting started](usage/getting-started.md) | Step by step: pull the images, first review, add the local model, Compose, HTTP service, CI |
-| [Code review examples](usage/examples.md) | Real changes and exactly what the reviewer reports |
-| [Customize reviews](usage/customize.md) | Team instructions at run time, your own rules, your own image, other models |
-| [Prove your code stays local](usage/privacy.md) | What enforces it and `docker compose run --rm dev prove-offline` to check it yourself |
-| [CI/CD pipeline](architecture/pipeline.md) | Parallel review lanes, one gate, automatic release and deployment |
+| [For business teams](business/quick-start.md) | Not technical? See what you get, what to do and how |
+| [Getting started](usage/getting-started.md) | Run your first review, then add the model and CI |
+| [Code review examples](usage/examples.md) | Real changes and what the reviewer says about them |
+| [Customize reviews](usage/customize.md) | Add team instructions, rules or another model |
+| [Prove your code stays local](usage/privacy.md) | Check the claim yourself with one command |
+| [CI/CD pipeline](architecture/pipeline.md) | How changes are tested and released |
 
 ## How a review works
 
-Deterministic rules (with self-testing examples) set a recall floor that a diff cannot talk
-away; a local model adds findings, clearly marked as hypotheses; a policy decides what
-blocks. If the model is unavailable the review says `degraded` and falls back to the rules.
+1. **Rules** check every added line. They are fixed patterns, so text in the change cannot talk them out of a finding.
+2. **A local model** looks for problems that rules miss. Its findings are marked as *hypotheses*.
+3. **Your policy** decides which findings block the change.
+
+If the model is unavailable, the rules still run and the report says `degraded`.
 
 ```mermaid
-flowchart LR
-  diff[diff] --> rules[rules] --> merge
-  diff --> router{router} -->|small / large / rules-only| model[local model] --> parse[validate vs diff] --> merge
-  merge --> gate{policy gate} --> out[JSON · SARIF · Markdown]
+flowchart TB
+  diff[Your change] --> rules[Rules]
+  diff --> model[Local model]
+  rules --> gate{Policy gate}
+  model --> gate
+  gate --> out[Report and exit code]
 ```
 
 ## How this project ships
 
+Every change is tested, scanned and reviewed by this project itself. Once `main` is green,
+a new version is released automatically.
+
 ```mermaid
-flowchart LR
-  pr([pull request or push to main]) --> build
-  subgraph CI["CI: every pull request and every push to main"]
-    direction TB
-    build["checks in the toolbox<br/>validate · lint · tests 3.13 + 3.11<br/>docs · benchmark gate"]
-    cont["containers<br/>build · compose e2e<br/>deploy + rollback rehearsal"]
-    scan["security<br/>secrets · SAST · deps · image scan"]
-    subgraph lanes["review lanes, in parallel: rules + local model"]
-      direction LR
-      code["code"]
-      sec["security"]
-      docs["docs"]
-    end
-    gate{"review gate<br/>acr merge: findings · coverage · policy"}
-    code --> gate
-    sec --> gate
-    docs --> gate
-  end
-  pr --> cont
-  pr --> scan
-  pr --> lanes
-  gate -->|"PR: one comment, pass or block"| merged([merge to main])
-  subgraph REL["Release: after CI is green on main"]
-    direction TB
-    plan["plan<br/>next version from CHANGELOG / label"]
-    bump["bump · re-test · tag vX.Y.Z"]
-    pub["GHCR: scan gate · SBOM · sign · GitHub release"]
-    img["Docker Hub: base, then reviewer · toolbox ·<br/>fake-runtime · runtime with model baked in"]
-    dep["test deployment<br/>smoke · auto-rollback"]
-    site["docs site to GitHub Pages"]
-    plan --> bump --> pub --> img --> dep
-    plan --> site
-  end
-  gate -->|"main: all green"| plan
-  build --> plan
-  cont --> plan
-  scan --> plan
+flowchart TB
+  pr([Change]) --> checks[Tests, scans and self-review]
+  checks --> gate{All green?}
+  gate -->|yes, on main| release[Release and images]
+  release --> deploy[Test deployment]
 ```
+
+[See the full pipeline](architecture/pipeline.md).
