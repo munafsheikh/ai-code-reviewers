@@ -77,8 +77,12 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -1; opacity: var
 .md-typeset table:not([class]) th:empty { padding-block: 0; }
 .md-typeset .admonition, .md-typeset details { border-width: 1px; border-radius: var(--r); box-shadow: none; overflow: hidden; }
 
+/* Diagrams keep their drawn size and are never wider than the text. */
+.md-typeset .mermaid { max-width: 100%; margin: 1.4em 0; text-align: center; }
+
 /* Home: the hero carries the title, so the page's own h1 is only for GitHub readers. */
 .hero ~ .md-main .md-content h1:first-of-type { display: none; }
+.hero ~ .md-main .md-content__inner { margin-inline: max(.8rem, calc((100% - 44rem) / 2)); }
 .hero__in { display: grid; gap: 1rem; align-items: center; padding: 2.2rem .8rem 2rem; }
 .hero h1 { margin: 0; font-size: clamp(1.8rem, 1.1rem + 2.6vw, 2.9rem); line-height: 1.06; font-weight: 750; text-wrap: balance; }
 .hero__copy > p { max-width: 29rem; margin: 1.1rem 0 0; font-size: .98rem; line-height: 1.6; color: var(--md-default-fg-color--light); }

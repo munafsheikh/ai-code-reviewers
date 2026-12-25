@@ -2,42 +2,47 @@
 
 ## Components
 
+A change goes through the rules and the model side by side. Their findings are merged, and
+the policy makes the decision.
+
 ```mermaid
-flowchart LR
-  subgraph Inputs
-    D[unified diff<br/>stdin / file / git range / HTTP]
-  end
-  subgraph Engine[orchestrator]
-    P[diff parser] --> R[rules engine<br/>skills/*/skill.toml<br/>+ analyzers]
-    P --> RT[router<br/>profiles + model registry]
-    RT --> W[wrapper adapter<br/>acr.wrapper/v1]
-    W --> REC[recovery<br/>retry · circuit · cache · deadline]
-    R --> M[merge + dedupe]
-    REC --> PA[output parser<br/>validates against diff]
-    PA --> M
-    M --> G[gate<br/>policy + baseline]
-  end
-  subgraph Runtime[model runtime, local]
-    O[Ollama / llama.cpp / CLI]
-  end
-  W <-->|loopback / compose network only| O
-  G --> J[JSON acr.result/v1]
-  G --> S[SARIF 2.1.0]
-  G --> MD[Markdown]
-  G --> L[legacy SEVERITY text]
-  D --> P
+flowchart TB
+  D[Diff] --> P[Diff parser]
+  P --> R[Rules engine]
+  P --> RT[Router]
+  RT --> W[Wrapper]
+  W <--> O[(Local model)]
+  W --> PA[Output parser]
+  R --> M[Merge]
+  PA --> M
+  M --> G{Gate}
+  G --> OUT[Report]
 ```
+
+| Part | What it does |
+|---|---|
+| Diff parser | Reads a diff from stdin, a file, a Git range or HTTP |
+| Rules engine | Runs the patterns in `skills/**/skill.toml`, and analyzers for questions about code structure |
+| Router | Picks a model for each skill, using the profile and the model registry |
+| Wrapper | Talks to the model runtime (Ollama, llama.cpp or a CLI). It can only use loopback, the Compose network and allowed hosts |
+| Recovery | Handles retries, repeated failures, caching and the time limit for model calls |
+| Output parser | Drops model findings about files or code that are not in the diff |
+| Merge | Combines findings and removes duplicates |
+| Gate | Applies the policy and the baseline of accepted findings |
+| Report | JSON (`acr.result/v1`), SARIF 2.1.0, Markdown or legacy text |
+
+### Where each part is defined
 
 | Layer | Path | Contract |
 |---|---|---|
-| Models | `models/registry/*.toml` | `acr.model/v1` — identity, source, license, digest, context, resources |
-| Skills | `skills/**/skill.toml` (+ `prompt.md`) | `acr.skill/v1` — deterministic rules with self-test examples, optional model prompt and tier |
-| Wrappers | `wrappers/*/wrapper.toml` (+ `adapter.py`) | `acr.wrapper/v1` — `health()`, `generate()`; declared permissions statically enforced |
-| Profiles | `profiles/*/profile.toml` | routing, budgets, retry, circuit, cache, generation settings |
-| Policies | `policies/review/*.toml` | gate thresholds, model trust, infrastructure-failure behaviour, baseline |
+| Models | `models/registry/*.toml` | `acr.model/v1`: source, license, digest, context size and resources |
+| Skills | `skills/**/skill.toml` (+ `prompt.md`) | `acr.skill/v1`: rules with test examples, and an optional model prompt |
+| Wrappers | `wrappers/*/wrapper.toml` (+ `adapter.py`) | `acr.wrapper/v1`: `health()`, `generate()` and declared permissions, which are checked against the code |
+| Profiles | `profiles/*/profile.toml` | Which model to use, limits, retries and cache |
+| Policies | `policies/review/*.toml` | What blocks, which models are trusted, and what happens when the model is down |
 | Results | `orchestrator/schemas/review-result.schema.json` | `acr.result/v1` |
-| Change classifiers | `classifiers/*/classifier.toml`, `acr labels run` (image `ai-code-reviewers-change-classifiers`) | `acr.classifier/v1` manifests: rules, label failure values, when required; output `acr.labels/v1` — what kind of change this is, with evidence |
-| Classifier stage | `acr classify` (image `ai-code-reviewers-classifier`) | `acr.classification/v1` — which review categories each changed file needs; read by `acr review --classification` |
+| Change classifiers | `classifiers/*/classifier.toml`, `acr labels run` (image `ai-code-reviewers-change-classifiers`) | `acr.classifier/v1` in, `acr.labels/v1` out: what kind of change this is, with evidence |
+| Classifier stage | `acr classify` (image `ai-code-reviewers-classifier`) | `acr.classification/v1`: which review categories each changed file needs |
 
 Reference tables generated from these sources: [skills](../generated/skills.md),
 [models](../generated/models.md), [profiles and policies](../generated/profiles.md),
@@ -47,70 +52,68 @@ Reference tables generated from these sources: [skills](../generated/skills.md),
 
 ```mermaid
 sequenceDiagram
-  participant C as Caller (CLI / CI / HTTP)
+  participant C as Caller
   participant E as Engine
-  participant Ru as Rules
-  participant Ro as Router
-  participant W as Wrapper
-  participant Rt as Runtime
-  C->>E: diff + profile
-  E->>Ru: added lines
-  Ru-->>E: rule findings (verified / hypothesis)
-  E->>Ro: skills with prompts
-  Ro-->>E: routes (tier -> model | rules-only + reason)
-  E->>W: health (bounded retry, circuit breaker)
-  alt runtime healthy and model digest OK
-    loop chunks within budget and deadline
-      E->>W: generate (cache first)
-      W->>Rt: HTTP / subprocess
-      Rt-->>W: completion
-      W-->>E: text
-      E->>E: parse, discard hallucinated paths and evidence, mark unverified lines
-    end
-  else unavailable
-    E->>E: audit fallback_rules_only, degraded = true
+  participant M as Model
+  C->>E: Diff and profile
+  Note over E: Run the rules
+  E->>M: Are you healthy?
+  alt Model is ready
+    E->>M: Review this part
+    M-->>E: Findings
+    Note over E: Check findings against the diff
+  else Model is unavailable
+    Note over E: Continue with rules only
   end
-  E->>E: merge (model corroborates rules), baseline, gate
-  E-->>C: result + exit code (0 pass/warn, 1 block, 2 error)
+  Note over E: Merge and apply the policy
+  E-->>C: Report and exit code
 ```
+
+1. The rules run first, on the added lines.
+2. The engine checks that the model is healthy and that its digest matches the registry.
+3. It sends the diff in parts, within the call and time limits. Cached answers are reused.
+4. Model findings must match the change. Those about other files, or quoting code that is not
+   there, are dropped.
+5. If the model is unavailable, the result is marked `degraded` and contains rule findings only.
+6. When the model and a rule flag the same place, they become one finding, unless the model rates it
+   more severe. Then both are kept.
+
+Exit codes: `0` pass or warn, `1` blocked, `2` could not review.
 
 ## Design decisions
 
-| Decision | Rationale |
+| Decision | Why |
 |---|---|
-| Python stdlib-only runtime | No third-party runtime dependencies → minimal supply-chain surface; image is ~178 MB with pip removed. |
-| Rules + models, never models alone | Rules give a deterministic recall floor and cannot be talked out of a finding by prompt injection; models add hypotheses. |
-| Structural questions go to analyzers, not models | A regex finds candidates; a stdlib analyzer (`orchestrator/engine/analyzers.py`: Python `ast`, `shlex`) confirms or rejects each one, and confirmed findings are `verified`. In the [tiny-verify experiment](../../benchmarks/experiments/tiny-verify/README.md) analyzers scored F1 1.0 on structural cases where models of 135M–1.5B scored 0.0–0.68. |
-| Model findings are always `hypothesis` | Probabilistic output is labelled as such; only high-confidence rule matches are `verified`. |
-| Findings must cite a file in the diff, and quote code that is in it | Hallucinated paths are discarded. A finding whose quoted `evidence` is not in the changed code is discarded; one whose quote is found moves to the line it quotes. Without a usable quote (under 8 characters), a finding on a blank or unchanged line is discarded. A model finding within one line of a rule finding in the same file, and no more severe than it, is recorded on it as `corroborated_by`, not reported twice; a more severe one is kept, so the gate never sees less. |
-| Degrade, don't fail, by default | An unavailable model must not block delivery; the `strict` policy opts into failing (exit 2). Degradation is always reported. |
-| TOML manifests + JSON Schema | Human-editable, comment-friendly, parsed by `tomllib`; schemas are published and cross-checked with `jsonschema` in tests. |
-| Legacy profile | Byte-identical prompt and wire payload, same stdout and exit codes as Firefly's `ReviewGate.java` (regression-tested). |
-| Wrappers loaded from manifests | Hyphenated directories (`llama-cpp`), drop-in custom wrappers, and static permission checks before load. |
+| The runtime uses only the Python standard library | No third-party packages means fewer supply-chain risks. The image is about 178 MB, with pip removed. |
+| Rules and models, never models alone | Rules always give the same answer, and text in a change cannot persuade them. Models add ideas on top. |
+| Analyzers answer questions about code structure, not models | A pattern finds candidates, then an analyzer (`orchestrator/engine/analyzers.py`) confirms or rejects each one. In the [tiny-verify experiment](../../benchmarks/experiments/tiny-verify/README.md), analyzers scored F1 1.0 on these cases. Models of 135M–1.5B scored 0.0–0.68. |
+| Model findings are always `hypothesis` | A model can be wrong. Only high-confidence rule matches are `verified`. |
+| A model finding must point at changed code | Models sometimes invent files or code, and those findings are dropped. If a finding quotes code that is in the change, it moves to that line. Without a usable quote (8 characters or more), the line it names must be a changed line that is not blank. |
+| A model finding next to a rule finding is not reported twice | Within one line of a rule finding, it is recorded there as `corroborated_by`. If the model rates it more severe, it stays separate, so the gate never sees less. |
+| Continue without the model by default | A model that is down should not stop delivery. The report always says so. The `strict` policy fails instead (exit 2). |
+| TOML manifests with JSON Schema | People can read, edit and comment them. Tests check the published schemas. |
+| Legacy profile | Gives exactly the same prompt, output and exit codes as Firefly's `ReviewGate.java`. Tests guard this. |
+| Wrappers are loaded from manifests | You can drop in your own wrapper. Its permissions are checked before it loads. |
 
 ## Deployment topology
 
 ```mermaid
 flowchart TB
-  subgraph host[Docker host]
-    subgraph edge[network: edge]
-      direction LR
-    end
-    subgraph backend[network: backend, internal]
-      reviewer[reviewer<br/>uid 10001 · read-only · cap_drop ALL<br/>127.0.0.1:8088]
-      runtime[llm-runtime<br/>Ollama · model baked into the image<br/>OLLAMA_NO_CLOUD · uid 10001 · read-only]
-      fake[fake-runtime<br/>profile: test]
-    end
+  user([Your machine]) -->|127.0.0.1:8088| backend
+  subgraph backend[Internal network, no internet]
+    reviewer[Reviewer] --- runtime[Model runtime]
   end
-  reviewer --- runtime
-  reviewer -. published port .- edge
 ```
 
-The runtime image (`runtime` target) contains the model weights; they are downloaded once,
-when the image is built, so the running runtime is attached to `backend` only and has no
-route to the internet.
-
-The `backend` network is `internal: true`. Wrapper egress is additionally restricted in
-code to loopback, compose service names and `ACR_ALLOWED_HOSTS`, with proxies bypassed.
+- **Isolation:** the `backend` network has `internal: true`, so it has no route to the internet.
+  The model runtime is on this network only.
+- **Published port:** the reviewer also joins the `edge` network, which publishes its port on
+  loopback only.
+- **No downloads:** the model is baked into the runtime image when the image is built.
+- **Limited privileges:** both containers are read-only, run as uid 10001 and drop all
+  capabilities.
+- **Allowed hosts:** the reviewer may contact only loopback, Compose service names and hosts in
+  `ACR_ALLOWED_HOSTS`. It ignores proxies.
+- **Tests:** the `test` profile uses `fake-runtime` in place of the real model.
 
 <sub>For AI coding agents: [agent guide](../../AGENTS.md).</sub>

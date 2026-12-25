@@ -1,16 +1,17 @@
 # Getting started
 
-Everything runs in containers on your own machine or CI runner. The only requirement is
-Docker (with Compose v2 for the full stack). No account, API key or internet connection is
-needed once the images are on the machine.
+You need Docker, and Compose v2 for the full stack. You do not need an account or an API key.
+After you download the images, you do not need the internet either.
+
+Steps 1 and 2 give you a working review. The other steps are extras.
 
 ## The images
 
 | Image | What it is | Use it to |
 |---|---|---|
 | `munafsheikh/ai-code-reviewers:0.13.1` | The reviewer: CLI, HTTP service, rules, skills, policies | Review a diff, run the service, gate CI |
-| `munafsheikh/ai-code-reviewers-classifier:0.13.1` | The classifier stage: labels each changed file with the review categories it needs | Spend the model budget on the files that need it ([classifier stage](customize.md#classifier-stage)) |
-| `munafsheikh/ai-code-reviewers-change-classifiers:0.13.1` | The change classifier suite: labels the change (docs, tickets, database, tests, coverage) with evidence | Know what kind of change it is before deciding how hard to review it ([change classifiers](customize.md#change-classifiers)) |
+| `munafsheikh/ai-code-reviewers-classifier:0.13.1` | The classifier stage: decides which kinds of review each file needs | Use the model only on the files that need it ([classifier stage](customize.md#classifier-stage)) |
+| `munafsheikh/ai-code-reviewers-change-classifiers:0.13.1` | The change classifiers: say what a change touches (docs, tickets, database, tests, coverage) | Decide how closely to review a change ([change classifiers](customize.md#change-classifiers)) |
 | `munafsheikh/ai-code-reviewers-runtime:0.13.1` | Ollama (CPU build) with `qwen2.5-coder:1.5b` baked in | Give the reviewer a local model; never downloads at run time |
 | `munafsheikh/ai-code-reviewers-base:0.13.1` | Python slim + non-root user, shared by the others | Build your own images on the same layers |
 | `munafsheikh/ai-code-reviewers-toolbox:0.13.1` | Pinned development tooling | Contribute to this project (the `dev` Compose service) |
@@ -26,9 +27,12 @@ docker pull munafsheikh/ai-code-reviewers:0.13.1
 docker pull munafsheikh/ai-code-reviewers-runtime:0.13.1     # ~1.2 GB: Ollama (CPU) + model weights
 ```
 
-On an air-gapped machine, pull on a connected one and move them with
-`docker save munafsheikh/ai-code-reviewers:0.13.1 munafsheikh/ai-code-reviewers-runtime:0.13.1 | gzip > acr.tgz`
-and `docker load < acr.tgz`.
+If the machine has no internet, pull the images on another one and copy them across:
+
+```bash
+docker save munafsheikh/ai-code-reviewers:0.13.1 munafsheikh/ai-code-reviewers-runtime:0.13.1 | gzip > acr.tgz
+docker load < acr.tgz     # on the machine without internet
+```
 
 ## Step 2: your first review (rules only, seconds)
 
@@ -39,22 +43,23 @@ git diff main... | docker run --rm -i --read-only --network none \
   munafsheikh/ai-code-reviewers:0.13.1 review --profile offline
 ```
 
-`--network none` gives the container no network at all; the `offline` profile uses only the
-deterministic rules, which need nothing else. The report is Markdown on stdout and the exit
-code is the verdict:
+`--network none` gives the container no network at all. The `offline` profile uses only the
+rules, so it does not need one.
+
+The command prints a Markdown report. The exit code is the verdict:
 
 | Exit code | Meaning |
 |---|---|
 | `0` | pass or warn (minor findings only) |
-| `1` | blocked: fix the findings, or record a time-boxed baseline exception |
+| `1` | blocked: fix the findings, or record an exception with an expiry date |
 | `2` | could not review (bad input, or a strict policy with the model unavailable) |
 
-Other outputs: `--format json,sarif,markdown,legacy --out-dir out/` writes every format at
-once (SARIF uploads straight to GitHub code scanning).
+To save the report in every format, add `--format json,sarif,markdown,legacy --out-dir out/`.
+GitHub code scanning accepts the SARIF file.
 
 ## Step 3: add the local model
 
-Start the runtime on a private network with no route out, then review through it:
+Start the model on a private network with no internet access. Then review with it:
 
 ```bash
 docker network create --internal acr
@@ -66,11 +71,12 @@ git diff main... | docker run --rm -i --read-only --network acr \
   munafsheikh/ai-code-reviewers:0.13.1 review --profile balanced
 ```
 
-The report now says `Models: qwen2.5-coder:1.5b` and lists model findings as
-*hypotheses* next to the rule findings. If the runtime is down the review degrades to rules
-only and says so (`degraded`); use `--policy strict` to fail instead.
+The report now says `Models: qwen2.5-coder:1.5b`. Model findings are marked as *hypotheses*.
 
-Profiles trade speed for depth:
+If the model is not running, you still get the rule findings and the report says `degraded`.
+To fail instead, add `--policy strict`.
+
+A profile sets the balance between speed and depth:
 
 | Profile | Model | Use |
 |---|---|---|
@@ -85,8 +91,8 @@ Larger models need a runtime with them baked in: see [Customize reviews](customi
 ## Step 4 (optional): the stack with Compose
 
 [`examples/compose/compose.yaml`](https://github.com/munafsheikh/ai-code-reviewers/blob/main/examples/compose/compose.yaml)
-runs the same two containers from the published images, both on an internal network, with
-team instructions mapped in from `./instructions.d`:
+runs the same two containers on an internal network. It also reads your team instructions from
+`./instructions.d`:
 
 ```bash
 curl -sSLO https://raw.githubusercontent.com/munafsheikh/ai-code-reviewers/main/examples/compose/compose.yaml
@@ -96,14 +102,17 @@ git diff main... | docker compose run --rm -T reviewer review
 docker compose down
 ```
 
-With a checkout of this repository, `docker compose --profile model up -d --build` builds and starts the same stack from source
-(including the runtime, so the model is downloaded once, at build time).
+To build the same stack from source, run `docker compose --profile model up -d --build` in a
+checkout of this repository. The model is downloaded once, during the build.
 
 ## Step 5 (optional): the HTTP service
 
-Publishing a port needs a normal network, so the service gets two: a bridge network for the
-port (bound to `127.0.0.1` only) and the internal `acr` network to reach the runtime. The
-runtime itself stays on the internal network only.
+The service joins two networks:
+
+- a normal network, which publishes the port on `127.0.0.1` only;
+- the internal `acr` network, where it reaches the model.
+
+The model stays on the internal network only.
 
 ```bash
 docker network create acr-edge
@@ -115,14 +124,20 @@ curl -s --data-binary @change.patch http://127.0.0.1:8088/v1/review        # JSO
 curl -s http://127.0.0.1:8088/readyz                                       # ready (model reachable)?
 ```
 
-Endpoints: `POST /v1/review` (size- and concurrency-limited), `/healthz`, `/readyz`,
-`/metrics`. Even on the bridge network the reviewer only ever contacts allow-listed hosts
+| Endpoint | Use |
+|---|---|
+| `POST /v1/review` | Review a diff. Size and parallel requests are limited |
+| `/healthz` | Is the service running? |
+| `/readyz` | Is the model reachable? |
+| `/metrics` | Prometheus metrics |
+
+The reviewer only contacts hosts on its allowed list, even on the normal network
 (see [Prove your code stays local](privacy.md)).
 
 ## Step 6: gate pull requests in CI
 
-GitHub Actions: the composite action reviews the PR diff, comments, uploads SARIF and fails
-the job when the gate blocks.
+On GitHub Actions, this action reviews the pull request, adds a comment and uploads the SARIF
+report. The job fails when the review blocks.
 
 ```yaml
 permissions: {contents: read, pull-requests: write, security-events: write}
@@ -138,9 +153,11 @@ jobs:
           require-model: 'true'      # fail instead of silently falling back to rules
 ```
 
-To split the review into parallel lanes (as this project does for its own PRs), run the
-action once per lane with `skills:`, then merge with `merge-results:`; see
-[the pipeline](../architecture/pipeline.md). GitLab, Azure DevOps and Firefly templates are in
+Large reviews can run in parallel lanes. Run the action once per lane with `skills:`, then
+combine the results with `merge-results:`. This project does the same: see
+[the pipeline](../architecture/pipeline.md).
+
+GitLab, Azure DevOps and Firefly templates are in
 [`integrations/`](https://github.com/munafsheikh/ai-code-reviewers/tree/main/integrations).
 
 ## Step 7 (optional): review issues before work starts
@@ -150,8 +167,12 @@ gh issue view 42 --json number,title,body,labels,url | \
   docker run --rm -i --read-only --network none munafsheikh/ai-code-reviewers:0.13.1 review --issue - --profile offline
 ```
 
-Issues are checked against a Definition of Ready (acceptance criteria, reproducible bug
-reports, no placeholder text, no screenshot-only descriptions).
+The review checks that an issue is ready to work on:
+
+- it has acceptance criteria;
+- a bug report explains how to reproduce the bug;
+- it has no placeholder text;
+- it is not described by screenshots alone.
 
 ## Next
 

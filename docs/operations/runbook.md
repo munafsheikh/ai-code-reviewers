@@ -12,8 +12,8 @@
 | Stop | `docker compose --profile model --profile test down` (volumes kept) |
 | Logs | `docker compose logs -f` — JSON lines; `component` is `http`, `recovery`, `watchdog`, `deploy` |
 
-`/readyz` returns `ready`, or `degraded` when the runtime is down or a configured model is
-missing (`missing_models`). Degraded reviews still run rules and say so in every output.
+`/readyz` returns `ready` or `degraded`. It is `degraded` when the runtime is down or a model is
+missing (see `missing_models`). Reviews still run the rules, and every report says so.
 
 ## Self-healing (bounded)
 
@@ -29,8 +29,13 @@ missing (`missing_models`). Degraded reviews still run rules and say so in every
 | Stalled review | `review_timeout_s` deadline | skip remaining calls | per review | `review_deadline_exceeded` |
 | Failed deployment | `up --wait` / smoke | roll back to last verified image, keep diagnostics | 1 rollback | `out/deploy/` |
 
-Nothing in this table changes policy, credentials or images, and nothing deletes data.
-Schedule the watchdog with cron or a systemd timer, e.g. `*/5 * * * * cd /opt/acr && docker compose run --rm -T dev watchdog`.
+These actions never change policies, credentials or images, and never delete data.
+
+Run the watchdog on a schedule, with cron or a systemd timer:
+
+```text
+*/5 * * * * cd /opt/acr && docker compose run --rm -T dev watchdog
+```
 
 ## Deploy and roll back (test environment)
 
@@ -46,34 +51,41 @@ cosign keyless signing; `deploy.yml` refuses unsigned GHCR images.
 
 ## Releases
 
-Releases are automatic. Every green CI run on `main` goes through the `Release` workflow:
+Releases are automatic. Every green CI run on `main` starts the `Release` workflow. The
+[pipeline page](../architecture/pipeline.md) explains its steps and how the CHANGELOG sets the
+next version.
 
-1. **Plan** (`release plan`): the next version comes from the CHANGELOG `[Unreleased]`
-   section. `### Removed` or "BREAKING" means major (minor while 0.x). `### Added`, `### Changed`
-   or `### Deprecated` means minor. `### Fixed` or `### Security` means patch. An empty section
-   means no release. A label on the merged PR overrides it: `release:major`, `release:minor`,
-   `release:patch` or `release:skip`. To batch several merges into one release, label all but
-   the last `release:skip`: their entries stay under `[Unreleased]` and ship with the next
-   unlabelled merge. Do not merge to `main` while a release's bump job is running: its push of
-   `Release X.Y.Z` is a fast-forward and fails if `main` moved.
-2. **Bump** (`release apply X.Y.Z`): rewrites `pyproject.toml`,
-   `orchestrator.__version__`, the CHANGELOG (`[Unreleased]` becomes `[X.Y.Z] - date`) and the
-   tag and image references in `integrations/`. The `ci` task then re-tests the bumped tree, and
-   `Release X.Y.Z` plus the tag `vX.Y.Z` are pushed to `main` together.
-3. **Publish**: `release check`, the vulnerability gate, SBOM, the reviewer image to GHCR
-   (signed and attested), and a GitHub release with the CHANGELOG section as notes.
-4. **Images**: base, reviewer, classifier, change-classifiers, toolbox and fake-runtime go to Docker Hub as `X.Y.Z`, `X.Y` and
-   `latest`. Every green `main` also publishes `edge` and `sha-<12>`.
-5. **Deploy**: a disposable test environment, with auto-rollback.
+### Choose the version yourself
 
-Manual runs: `Release` → *Run workflow* with `bump` forces a level. `version` (+ `commit`) tags
-and publishes an existing version, e.g. to backfill `0.2.0`. A `vX.Y.Z` tag pushed by a person
-is tested and published.
+Add a label to the PR before you merge it:
 
-Requirements: github-actions must be able to push to `main` (no branch protection blocking it,
-or a bypass for it). Docker Hub needs the `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` secrets.
-Review gates run before any of this: a commit that fails CI, including the enforced
-self-review, is never released.
+| Label | Result |
+|---|---|
+| `release:major`, `release:minor`, `release:patch` | That kind of release |
+| `release:skip` | No release yet. The entries stay under `[Unreleased]` |
+
+To put several PRs in one release, label all but the last one `release:skip`.
+
+!!! warning "Do not merge while a release is running"
+    The bump job pushes `Release X.Y.Z` to `main`. That push fails if `main` has moved.
+
+### What the bump changes
+
+`release apply X.Y.Z` updates `pyproject.toml`, `orchestrator.__version__`, the CHANGELOG, and the
+tag and image references in `integrations/`.
+
+### Release by hand
+
+- **Force a level:** open `Release`, choose *Run workflow* and set `bump`.
+- **Publish an existing version:** set `version`, and `commit` if needed. For example, to publish
+  `0.2.0` after the fact.
+- **Push a tag:** a `vX.Y.Z` tag that you push is tested and published.
+
+### What a release needs
+
+- GitHub Actions must be able to push to `main`. If branch protection blocks it, add a bypass.
+- Docker Hub needs the secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`.
+- CI must pass, including the self-review. A failing commit is never released.
 
 See also [troubleshooting](troubleshooting.md).
 

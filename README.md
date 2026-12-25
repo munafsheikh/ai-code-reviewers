@@ -63,10 +63,12 @@ See [lifecycle artifacts](docs/development/extending.md#lifecycle-artifacts).
 ## How it works
 
 ```mermaid
-flowchart LR
-  diff[diff] --> rules["rules + analyzers"] --> merge
-  diff --> router{router} -->|small / large / rules-only| model[local model] --> parse[validate vs diff] --> merge
-  merge --> gate{policy gate} --> out[JSON · SARIF · Markdown]
+flowchart TB
+  diff[Your change] --> rules[Rules]
+  diff --> model[Local model]
+  rules --> gate{Policy gate}
+  model --> gate
+  gate --> out[Report and exit code]
 ```
 
 | Concept | Where | Reference |
@@ -107,44 +109,25 @@ parallel lanes (code, security, docs) merged into one gate; a green `main` then 
 publishes the images, deploys a test environment and the documentation site automatically.
 [Details](docs/architecture/pipeline.md).
 
+Every change:
+
 ```mermaid
-flowchart LR
-  pr([pull request or push to main]) --> build
-  subgraph CI["CI: every pull request and every push to main"]
-    direction TB
-    build["checks in the toolbox<br/>validate · lint · tests 3.13 + 3.11<br/>docs · benchmark gate"]
-    cont["containers<br/>build · compose e2e<br/>deploy + rollback rehearsal"]
-    scan["security<br/>secrets · SAST · deps · image scan"]
-    subgraph lanes["review lanes, in parallel: rules + local model"]
-      direction LR
-      code["code"]
-      sec["security"]
-      docs["docs"]
-    end
-    gate{"review gate<br/>acr merge: findings · coverage · policy"}
-    code --> gate
-    sec --> gate
-    docs --> gate
-  end
-  pr --> cont
-  pr --> scan
-  pr --> lanes
-  gate -->|"PR: one comment, pass or block"| merged([merge to main])
-  subgraph REL["Release: after CI is green on main"]
-    direction TB
-    plan["plan<br/>next version from CHANGELOG / label"]
-    bump["bump · re-test · tag vX.Y.Z"]
-    pub["GHCR: scan gate · SBOM · sign · GitHub release"]
-    img["Docker Hub: base, then reviewer · classifier · change-classifiers ·<br/>toolbox · fake-runtime · runtime with model baked in"]
-    dep["test deployment<br/>smoke · auto-rollback"]
-    site["docs site to GitHub Pages"]
-    plan --> bump --> pub --> img --> dep
-    plan --> site
-  end
-  gate -->|"main: all green"| plan
-  build --> plan
-  cont --> plan
-  scan --> plan
+flowchart TB
+  pr([Change]) --> test[Tests and<br/>containers]
+  pr --> scan[Security scans<br/>and self-review]
+  test --> green{All green?}
+  scan --> green
+```
+
+Then, on `main`:
+
+```mermaid
+flowchart TB
+  plan[Choose the version] --> bump[Update, re-test, tag]
+  bump --> pub[Publish to GitHub]
+  pub --> img[Publish to Docker Hub]
+  img --> dep[Test deployment]
+  plan --> site[Publish these docs]
 ```
 
 ## Images
