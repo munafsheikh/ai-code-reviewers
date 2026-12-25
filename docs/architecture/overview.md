@@ -65,7 +65,7 @@ sequenceDiagram
       W->>Rt: HTTP / subprocess
       Rt-->>W: completion
       W-->>E: text
-      E->>E: parse, discard hallucinated paths, mark unverified lines
+      E->>E: parse, discard hallucinated paths and evidence, mark unverified lines
     end
   else unavailable
     E->>E: audit fallback_rules_only, degraded = true
@@ -82,7 +82,7 @@ sequenceDiagram
 | Rules + models, never models alone | Rules give a deterministic recall floor and cannot be talked out of a finding by prompt injection; models add hypotheses. |
 | Structural questions go to analyzers, not models | A regex finds candidates; a stdlib analyzer (`orchestrator/engine/analyzers.py`: Python `ast`, `shlex`) confirms or rejects each one, and confirmed findings are `verified`. In the [tiny-verify experiment](../../benchmarks/experiments/tiny-verify/README.md) analyzers scored F1 1.0 on structural cases where models of 135M–1.5B scored 0.0–0.68. |
 | Model findings are always `hypothesis` | Probabilistic output is labelled as such; only high-confidence rule matches are `verified`. |
-| Findings must cite a file in the diff | Hallucinated paths are discarded; out-of-hunk lines are kept at `low` confidence with `location.verified = false`. |
+| Findings must cite a file in the diff, and quote code that is in it | Hallucinated paths are discarded. A finding whose quoted `evidence` is not in the changed code is discarded; one whose quote is found moves to the line it quotes. Without a usable quote (under 8 characters), a finding on a blank or unchanged line is discarded. A model finding within one line of a rule finding in the same file is recorded on it as `corroborated_by`, not reported twice. |
 | Degrade, don't fail, by default | An unavailable model must not block delivery; the `strict` policy opts into failing (exit 2). Degradation is always reported. |
 | TOML manifests + JSON Schema | Human-editable, comment-friendly, parsed by `tomllib`; schemas are published and cross-checked with `jsonschema` in tests. |
 | Legacy profile | Byte-identical prompt and wire payload, same stdout and exit codes as Firefly's `ReviewGate.java` (regression-tested). |

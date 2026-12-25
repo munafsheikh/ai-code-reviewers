@@ -43,9 +43,28 @@ def test_hallucinated_file_is_discarded():
     assert found == [] and stats["discarded"] == 1
 
 
-def test_line_outside_hunk_is_kept_but_marked_unverified_low_confidence():
-    (f,), stats = parse.to_findings(json.dumps({"findings": [_f(line=99)]}), SKILLS, D, "m")
-    assert f.location.verified is False and f.confidence == "low" and stats["unverified_location"] == 1
+def test_quoted_evidence_moves_the_finding_to_the_line_it_quotes():
+    (f,), stats = parse.to_findings(json.dumps({"findings": [_f(line=99, evidence='String q = "SELECT" + id;')]}), SKILLS, D, "m")
+    assert f.location.start_line == 2 and f.location.verified is True and f.confidence == "high"
+    assert stats["unverified_location"] == 0
+
+
+def test_evidence_that_is_not_in_the_changed_code_is_discarded():
+    found, stats = parse.to_findings(json.dumps({"findings": [_f(evidence="stmt.executeQuery(sql + name)")]}), SKILLS, D, "m")
+    assert found == [] and stats["discard_reasons"] == {"evidence_not_in_diff": 1}
+
+
+def test_without_evidence_the_cited_line_must_be_changed_code():
+    d = diff.parse("--- a/A.java\n+++ b/A.java\n@@ -1,1 +1,3 @@\n x\n+\n+foo();\n")
+    items = [_f(line=2, evidence=""), _f(line=1, evidence="q"), _f(line=3, evidence="")]
+    found, stats = parse.to_findings(json.dumps({"findings": items}), SKILLS, d, "m")
+    assert [f.location.start_line for f in found] == [3]
+    assert stats["discard_reasons"] == {"blank_line": 1, "line_not_changed": 1}
+
+
+def test_quote_style_and_ellipsis_do_not_defeat_grounding():
+    (f,), _ = parse.to_findings(json.dumps({"findings": [_f(line=3, evidence="+String q = 'SELECT' + id...")]}), SKILLS, D, "m")
+    assert f.location.start_line == 2
 
 
 def test_severity_aliases_and_invalid_items():

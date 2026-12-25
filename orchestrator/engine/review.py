@@ -214,20 +214,32 @@ def _model_findings(
         return [f for batch in pool.map(one, zip(chunks, chunk_skills, strict=True)) for f in batch]
 
 
+NEAR_LINES = 1  # models often cite the line next to the one a rule flagged
+
+
 def merge(findings: list[Finding]) -> list[Finding]:
-    """Deduplicate. A model finding that hits a rule finding's line+category corroborates it."""
+    """Deduplicate. A model finding within NEAR_LINES of a rule finding in the same file corroborates
+    that rule finding instead of being reported again: the line is already flagged by a verified check."""
     out: list[Finding] = []
     seen: dict[tuple, Finding] = {}
+    rule_at: dict[tuple[str, int], Finding] = {}
     for f in sorted(findings, key=lambda x: (x.source != "rule", x.location.path, x.location.start_line, x.rule_id)):
         exact = (f.rule_id, f.location.path, f.location.start_line)
-        near = (f.category, f.location.path, f.location.start_line)
         if exact in seen:
             continue
-        if f.source == "model" and near in seen and seen[near].source == "rule":
-            seen[near].corroborated_by.append(f"{f.model}:{f.rule_id}")
-            continue
+        if f.source == "model":
+            near = [
+                rule_at[(f.location.path, n)]
+                for n in range(f.location.start_line - NEAR_LINES, f.location.start_line + NEAR_LINES + 1)
+                if (f.location.path, n) in rule_at
+            ]
+            if near:
+                hit = min(near, key=lambda r: (r.category != f.category, abs(r.location.start_line - f.location.start_line)))
+                hit.corroborated_by.append(f"{f.model}:{f.rule_id}")
+                continue
+        elif f.source == "rule":
+            rule_at.setdefault((f.location.path, f.location.start_line), f)
         seen[exact] = f
-        seen.setdefault(near, f)
         out.append(f)
     order = {s: i for i, s in enumerate(reversed(SEVERITIES))}
     return sorted(out, key=lambda x: (order[x.severity], x.location.path, x.location.start_line, x.rule_id))
