@@ -22,7 +22,7 @@ flowchart LR
 | # | Threat (STRIDE) | Control | Verified by |
 |---|---|---|---|
 | T1 | Prompt injection in code/comments flips the verdict (T) | Diff fenced as data; fence-closing tags neutralised; deterministic rules can block regardless of model output; model findings are hypotheses | `tests/security/test_untrusted_input.py`, fixture `prompt-injection` |
-| T2 | Model hallucinates files/lines (T) | Findings for files not in the diff discarded; out-of-hunk lines marked unverified and low confidence | `test_model_cannot_invent_findings_outside_the_diff` |
+| T2 | Model hallucinates files/lines (T) | Findings for files not in the diff, or quoting code that is not in the changed lines, discarded; quoted findings moved to the quoted line; unquoted findings on blank or unchanged lines discarded | `test_model_cannot_invent_findings_outside_the_diff` |
 | T3 | Source code exfiltration (I) | Egress allowlist in code, proxies bypassed, `backend` network `internal: true`, no telemetry | `test_egress_*`, `test_proxy_environment_is_ignored_by_default` |
 | T4 | Repo-controlled git config executes commands (E) | `--no-textconv --no-ext-diff`, `core.fsmonitor=false`, hooks disabled; image ships without git | `test_git_range_does_not_execute_repo_controlled_textconv` |
 | T5 | Secrets echoed into reports/PR comments (I) | Evidence redaction for common secret shapes in all formats | `test_secrets_are_redacted_in_every_output_format` |

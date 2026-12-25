@@ -110,6 +110,13 @@ jobs:
           free -m
           echo "swap_mb=$swap_mb" >> "$GITHUB_OUTPUT"
           echo "::notice::$ID runs with ${swap_mb} MB swap (needs ${RAM_MB} MB, runner has ${have}): latency is not representative"
+      - name: Load the model before timing (a cold load on CPU can outlast one review call)
+        if: steps.pull.outcome == 'success' && steps.ram.outputs.skip == ''
+        timeout-minutes: 20
+        run: |
+          t0=$(date +%s)
+          docker exec llm-runtime ollama run "$REF" "Reply with OK." >/dev/null
+          echo "::notice::$ID loaded in $(( $(date +%s) - t0 )) s"
       - name: Benchmark through the model
         if: steps.pull.outcome == 'success' && steps.ram.outputs.skip == ''
         run: |
@@ -160,8 +167,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: {pattern: "matrix-*", path: out/matrix}
-      - name: Comparison table (fails if any tag could not be pulled)
-        run: docker compose run --rm -T dev py infrastructure/scripts/model_matrix.py report out/matrix | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Comparison table (fails if a tag could not be pulled or a model failed every case)
+        run: |
+          set -o pipefail  # without it tee's status hides a failed model
+          docker compose run --rm -T dev py infrastructure/scripts/model_matrix.py report out/matrix | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Pin digests into the manifests
         if: always()
         run: |

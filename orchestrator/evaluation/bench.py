@@ -12,6 +12,7 @@ from typing import Any
 from orchestrator import config as cfg
 from orchestrator.engine.review import run_review
 from orchestrator.recovery.audit import Audit
+from orchestrator.recovery.retry import CircuitBreaker
 
 
 def load_cases(root: Path) -> list[dict[str, Any]]:
@@ -90,6 +91,8 @@ def run(profile: str = "offline", repeat: int = 1, root: Path | None = None, pol
     for case in load_cases(root):
         runs = []
         for _ in range(max(1, repeat)):
+            # Each case is a separate review, as in real use: one slow case must not open the breaker for the rest.
+            CircuitBreaker.reset_all()
             t0 = time.monotonic()
             res = run_review(case["diff"], profile, policy, audit=Audit(log_stream=open("/dev/null", "w")), root=root)
             latencies.append((time.monotonic() - t0) * 1000)
