@@ -36,6 +36,8 @@ flowchart TB
 - **It does not find everything.** A pass means it found nothing serious, not that the change is
   perfect.
 - **It can be wrong.** Findings marked *hypothesis* need a person to judge them.
+- **The AI part is still being proven.** So far, tests have not shown that the AI model finds
+  problems the fixed rules miss. Judge it on your own trial, not on a promise.
 - **It does not fix the code.** It explains the problem, and your developers fix it.
 
 ## What needs to be done
@@ -49,7 +51,8 @@ flowchart TB
 | 5. Learn | The team | Read the reports, without blocking anyone yet | You know which findings help |
 | 6. Enforce | You and the team | Make the check required before a change is approved | A blocked change cannot go live |
 
-Step 4 has ready-made setups for GitHub, GitLab and Azure DevOps.
+Step 4 has ready-made setups for GitHub, GitLab and Azure DevOps. Only the GitHub one is tested
+automatically, so try the others on a test project first.
 
 ## How to start today
 

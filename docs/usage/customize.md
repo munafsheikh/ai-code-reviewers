@@ -293,7 +293,6 @@ Every finding has a confidence: `low`, `medium` or `high`. It says how likely th
 | Rule marked `medium` or `low` (it can also match harmless code) | as marked | *hypothesis* |
 | Model, with a confidence | as the model says | *hypothesis* |
 | Model, without a confidence | `medium` | *hypothesis* |
-| Model, about a line that did not change | always `low` | *hypothesis* |
 
 Model findings are always hypotheses. The tool checks that they point at real changed code, but it
 cannot check the model's reasoning.
