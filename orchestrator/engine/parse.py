@@ -118,6 +118,15 @@ def _one(
         line = int(item.get("line") or 0)
     except (TypeError, ValueError):
         line = 0
+    raw_evidence = str(item.get("evidence", ""))
+    grounded = _ground(raw_evidence, fd, line)
+    if grounded == 0:
+        return "evidence_not_in_diff"
+    if grounded:
+        line = grounded
+    elif not _NORM_WS.sub("", dict(fd.added).get(line, "")):
+        # No quotable evidence: the cited line itself must be changed code, not a blank or context line.
+        return "blank_line" if line in fd.changed_lines else "line_not_changed"
     verified_loc = line in fd.changed_lines
     if not verified_loc:
         stats["unverified_location"] += 1
@@ -138,13 +147,38 @@ def _one(
         category=skill.category,
         location=Location(path, line, line, verified=verified_loc),
         explanation=str(item.get("explanation", title))[:1000],
-        evidence=redact(str(item.get("evidence", ""))),
+        evidence=redact(raw_evidence),
         remediation=str(item.get("remediation", ""))[:1000] or "Review and address manually.",
         confidence=conf,
         kind="hypothesis",
         source="model",
         model=model,
     )
+
+
+_NORM_WS = re.compile(r"\s+")
+_QUOTES = str.maketrans({"'": '"', "`": '"'})
+_MIN_EVIDENCE = 8  # shorter quotes ("q", "}") match too much to ground anything
+
+
+def _norm(s: str) -> str:
+    s = s.strip().removeprefix("+").removeprefix("-").replace("...", "").replace("\u2026", "")
+    return _NORM_WS.sub(" ", s.translate(_QUOTES)).strip()
+
+
+def _ground(evidence: str, fd: FileDiff, cited: int) -> int | None:
+    """The changed line the quoted evidence is on (nearest to the cited line), 0 when the quote is
+    not in the changed code, or None when there is no quote long enough to check."""
+    frags = sorted((_norm(x) for x in evidence.splitlines()), key=len, reverse=True)
+    frag = frags[0] if frags else ""
+    if len(frag) < _MIN_EVIDENCE:
+        return None
+    hits = []
+    for n, text in fd.added:
+        t = _norm(text)
+        if t and (frag in t or (len(t) >= _MIN_EVIDENCE and t in frag)):
+            hits.append(n)
+    return min(hits, key=lambda n: abs(n - cited)) if hits else 0
 
 
 _CATEGORY_HINTS = {

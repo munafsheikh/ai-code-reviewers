@@ -521,13 +521,17 @@ def evaluate(model: dict) -> None:
             time.sleep(wait)
         result = {"id": mid, "ref": ref, "pulled": pulled, "digest": "", "bench": None}
         have, swap = ram_mb(), int(re.search(r"SwapTotal:\s+(\d+)", Path("/proc/meminfo").read_text())[1]) // 1024
-        short = model["min_ram_mb"] - have
+        short, rc = model["min_ram_mb"] - have, 0
         if pulled and short > 0 and ON_GITHUB and swap >= short:  # the workflow added swap; never swap someone's own machine
             result["swap_mb"] = swap
             short = 0
         if pulled and short > 0:
             result["bench_skipped"] = f"needs {model['min_ram_mb']} MB RAM, this machine has {have}"
         elif pulled:
+            start = time.monotonic()  # load before timing: a cold load on CPU can outlast one review call
+            rc = sh("timeout", "1200", "docker", "exec", rt, "ollama", "run", ref, "Reply with OK.", ok=())
+            print(f"{mid} loaded in {time.monotonic() - start:.0f} s, exit {rc}")
+        if pulled and short <= 0 and rc == 0:
             run = ("docker", "run", "--rm", "--network", net, "-v", f"{ROOT}/benchmarks:/opt/acr/benchmarks:ro", "-v", f"{out}:/out")
             env = ("-e", "ACR_MODEL_HOST=http://llm-runtime:11434", "-e", f"ACR_SMALL_MODEL={mid}", "-e", "ACR_MEMORY_BUDGET_MB=65536")
             rc = sh(
@@ -545,12 +549,12 @@ def evaluate(model: dict) -> None:
             )
             if (out / "bench.json").exists():
                 result["bench"] = json.loads((out / "bench.json").read_text())
-            need(rc == 0, f"{mid}: benchmark exited {rc}")
         if pulled:
             port = cap("docker", "port", rt, "11434/tcp").splitlines()[0]
             with urllib.request.urlopen(f"http://{port}/api/tags", timeout=30) as r:
                 tags = json.load(r)["models"]
             result["digest"] = next((m["digest"] for m in tags if m["name"] in (ref, f"{ref}:latest")), "")
+        need(rc == 0, f"{mid}: loading or benchmarking exited {rc}")  # after the digest, so a failed model is still pinned
     finally:
         if "result" in locals():
             (out / "result.json").write_text(json.dumps(result))
@@ -590,7 +594,7 @@ def matrix_report(a):
     shutil.rmtree(pinned, ignore_errors=True)
     shutil.copytree(ROOT / "models/registry", pinned)
     rc |= sh(sys.executable, script, "pin", "out/matrix", str(pinned), ok=())
-    need(rc == 0, "a model could not be pulled or pinned")
+    need(rc == 0, "a model could not be pulled or pinned, or failed every case")
 
 
 # --- pages.yml ---------------------------------------------------------------------------

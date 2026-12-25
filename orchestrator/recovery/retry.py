@@ -30,6 +30,12 @@ class CircuitBreaker:
         self.opened_at: float | None = None
 
     @classmethod
+    def reset_all(cls) -> None:
+        """Forget every endpoint's state (the benchmark scores each case as its own review)."""
+        with cls._lock:
+            cls._registry.clear()
+
+    @classmethod
     def for_key(cls, key: str, threshold: int, cooldown_s: float) -> CircuitBreaker:
         with cls._lock:
             cb = cls._registry.get(key)
