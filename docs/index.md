@@ -1,3 +1,8 @@
+---
+template: home.html
+hide: [navigation, toc]
+---
+
 # ai-code-reviewers
 
 Free, open-source, offline code review with local language models, deterministic rules and

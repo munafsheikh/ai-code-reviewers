@@ -1,0 +1,37 @@
+{#- Home page: hologram (assets/acr/holo.js) and the start of a real review
+    (benchmarks/fixtures/python-unsafe, in full on usage/examples.md). -#}
+{% extends "main.html" %}
+{% macro row(n, code, sev="", text="") -%}
+<li class="scan__row{% if sev %} scan__row--{{ sev }}{% endif %}" style="--i:{{ n - 8 }}"><span class="scan__no">{{ n }}</span><code>+ {{ code }}</code>{% if sev %}<span class="scan__hit"><b>{{ sev }}</b> {{ text }}</span>{% endif %}</li>
+{%- endmacro %}
+{#- After the tabs, so the menu stays where it is on every other page. -#}
+{% block tabs %}
+{{ super() }}
+<section class="hero">
+  <div class="hero__in md-grid">
+    <div class="hero__copy">
+      <h1>Code review that never leaves your machine</h1>
+      <p>Rules catch what must not ship. A local model looks for the rest. Your policy decides what blocks.</p>
+      <p class="hero__go">
+        <a class="glass go go--main" href="{{ 'usage/getting-started/' | url }}">Get started</a>
+        <a class="glass go" href="{{ 'usage/examples/' | url }}">See example reviews</a>
+      </p>
+    </div>
+    <div class="hero__art">
+      <canvas class="holo" aria-hidden="true"></canvas>
+      <figure class="glass scan">
+        <figcaption class="scan__top"><span>svc/jobs.py</span><b class="scan__verdict">Blocked</b></figcaption>
+        <ol class="scan__code">
+          {{ row(8, "def run(cmd, env={}):", "minor", "Mutable default argument") }}
+          {{ row(9, "  return subprocess.run(cmd, shell=True, env=env)", "critical", "Shell command built from variables") }}
+          {{ row(10, "") }}
+          {{ row(11, "") }}
+          {{ row(12, "def restore(blob):") }}
+          {{ row(13, "  return pickle.loads(blob)", "major", "Unsafe deserialisation") }}
+        </ol>
+        <p class="scan__end">3 of the 5 findings in this example</p>
+      </figure>
+    </div>
+  </div>
+</section>
+{% endblock %}
