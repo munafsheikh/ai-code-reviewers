@@ -65,7 +65,7 @@ def plan(args: list[str]) -> int:
 
 def report(results_dir: str) -> int:
     ms = manifests()
-    rows = []
+    rows, failed = [], []
     for d in sorted(Path(results_dir).glob("*/result.json")):
         r = json.loads(d.read_text())
         rows.append(r)
@@ -76,20 +76,42 @@ def report(results_dir: str) -> int:
         b = r.get("bench") or {}
         m = b.get("metrics", {})
         degraded = sum(1 for c in b.get("cases", []) if c.get("degraded"))
+        if b.get("cases") and degraded == len(b["cases"]):
+            # Every case fell back to rules only: the metrics would be the rules' and look perfect.
+            failed.append(r["id"])
+            m = {"precision": "MODEL FAILED: degraded on every case"}
         if r.get("bench_skipped"):
             m = {"precision": f"not run: {r['bench_skipped']}"}
         print(
             f"| `{r['id']}` | `{r['ref']}` | {'yes' if r['pulled'] else 'NO'} | `{(r.get('digest') or '-')[:12]}` | "
             f"{m.get('precision', '-')} | {m.get('recall', '-')} | {m.get('gate_accuracy', '-')} | "
-            f"{degraded}/{len(b.get('cases', []))} | {m.get('latency_ms_p50', '-')} | {ms.get(r['id'], {}).get('license_class', '?')} |"
+            f"{degraded}/{len(b.get('cases', []))} | {m.get('latency_ms_p50', '-')}{' (swap)' if r.get('swap_mb') else ''} | "
+            f"{ms.get(r['id'], {}).get('license_class', '?')} |"
         )
     print(
         "\nPull success verifies the runtime tag exists; the `pinned-manifests` artifact holds the manifests "
         "with these digests recorded (`model_matrix.py pin`). "
         "Precision counts model findings against fixtures that list only rule-level expectations, "
-        "so extra correct model findings lower it: compare models relative to each other."
+        "so extra correct model findings lower it: each one is listed below to be judged "
+        "(a real issue the fixture lacks, or a false positive)."
     )
-    return 0 if all(r["pulled"] for r in rows) else 1
+    for r in rows:
+        cases = (r.get("bench") or {}).get("cases", [])
+        odd = [(c["case"], "unexpected", f) for c in cases for f in c.get("unmatched", [])]
+        odd += [(c["case"], "missed", e) for c in cases for e in c.get("missed", [])]
+        if not odd or r["id"] in failed:
+            continue
+        print(f"\n#### `{r['id']}`: {len(odd)} unexpected or missed\n")
+        print("| Case | Kind | Path:line | Rule / category | Severity | Confidence | Title |")
+        print("|---|---|---|---|---|---|---|")
+        for case, kind, f in odd:
+            print(
+                f"| {case} | {kind} | `{f['path']}:{f['line']}` | {f.get('rule_id') or f.get('category') or '-'} | "
+                f"{f.get('severity', '-')} | {f.get('confidence', '-')} | {f.get('title', '-')} |"
+            )
+    for i in failed:
+        print(f"\n**{i}: model failed** (every case degraded to rules only; see its evaluate job log)")
+    return 0 if all(r["pulled"] for r in rows) and not failed else 1
 
 
 DIGEST = re.compile(r"^(?:sha256:)?([0-9a-f]{64})$")

@@ -1,12 +1,15 @@
 id = "evaluation"
-version = "1.1.0"
-description = "Benchmarking only: any license class (incl. non-production), never used to gate merges."
+version = "1.2.0"
+description = "Benchmarking only: gates like default so fixture expected gates apply; any license class (incl. non-production); never used to gate merges."
 
+# Same thresholds as default.toml: the fixtures' expected_gate values are written for it.
 [gate]
-block_on = "critical"
+block_on = "major"
 warn_on = "minor"
-model_findings_can_block = false
-fail_on_infrastructure_error = true
+model_findings_can_block = true
+model_min_confidence_to_block = "medium"
+require_coverage = true
+fail_on_infrastructure_error = true    # a model that times out or errors shows as `error`, not as a quiet rules-only pass
 min_confidence = "low"                # report and gate every finding; ACR_MIN_CONFIDENCE / --min-confidence override
 
 [models]

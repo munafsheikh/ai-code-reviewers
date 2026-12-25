@@ -25,9 +25,8 @@ Documentation: **https://munafsheikh.github.io/ai-code-reviewers/**
 ([getting started](docs/usage/getting-started.md) · [examples](docs/usage/examples.md) ·
 [customize](docs/usage/customize.md) · [prove your code stays local](docs/usage/privacy.md)).
 
-> **Disclaimer (2026-12-25):** the documentation site above returns 404 until GitHub Pages is enabled
-> for this repository. The linked files are the same content. All registered models are still
-> `candidate`: most have not produced a valid benchmark on ordinary CPU hardware
+> **Disclaimer (2026-12-25):** all registered models are still `candidate`: most have not produced a
+> valid benchmark on ordinary CPU hardware
 > ([results](docs/operations/model-selection.md#matrix-results-2026-12-25)).
 
 ## Quick start

@@ -67,7 +67,7 @@ were not part of this experiment.
   raw report. That is not the model's score. Timings point to the 120 s call limit as the cause.
 - Recall was 1.0 for every model because the fixtures expect rule-level findings and the rules
   always run. It says nothing about the model.
-- The last row needs more memory than the runner has.
+- The last row needed more memory than the runner has. Later runs add swap for such models.
 - `laptop`, `deep` and `gpu` were not measured. They allow longer calls (300 to 600 s).
 
 ## Families
@@ -106,8 +106,8 @@ why (`run.routing[].reason`, `degraded: true`).
    model, all in parallel. Each pulls the tag on a GitHub runner (proving it exists), records
    its full digest, runs the benchmark suite through the model and publishes a comparison
    table. Jobs for models over 6 GB free the runner's preinstalled toolchains first, which fits
-   every registered model; models that need more RAM than the runner reports (just under 16 GB,
-   so a 16384 MB requirement does not fit) are pulled and pinned but not benchmarked.
+   every registered model; models that need more RAM than the runner's 16 GB run with swap
+   on the runner's temp disk, so their latency column (marked "swap") is not representative.
 2. Pin: the run's `pinned-manifests` artifact holds the manifests with those digests recorded
    (its step summary shows the diff); copy them into a PR. On your own trusted runtime,
    `acr models verify --pin` does the same.
