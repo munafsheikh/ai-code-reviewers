@@ -23,7 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DOCKERFILE = "infrastructure/docker/Dockerfile"
 TASKS: dict[str, tuple[str, callable]] = {}
-PASSTHROUGH = {"release", "py", "schema-check"}  # every argument after the task goes to the command
+PASSTHROUGH = {"release", "py", "schema-check", "pipeline"}  # every argument after the task goes to the command
 
 
 def task(name: str, help_: str):
@@ -134,6 +134,11 @@ def bench_gate(a):
 def ci(a):
     for t in (validate, lint, test, docs_check, bench_gate):
         t(argparse.Namespace(**{**vars(a), "rest": []}))
+
+
+@task("pipeline", "run any GitHub workflow or job on this machine: pipeline [all | ci | ci.container ...] (pipeline --list)")
+def pipeline(a):
+    sh(sys.executable, "infrastructure/pipeline.py", *a.rest)
 
 
 @task("review-offline", "review --diff (rules only) into OUT in every format")

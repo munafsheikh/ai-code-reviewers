@@ -11,6 +11,7 @@
 | `laptop` | default | small, large | qwen3.5-4b | qwen3.5-9b | 10 | 1800 | 16 GB laptop, CPU or integrated GPU: Qwen3.5 4B for focused skills, Qwen3.5 9B for architecture and performance. |
 | `legacy` | legacy | small | - | qwen2.5-coder-7b | 6 | 600 | Firefly ReviewGate.java compatibility mode (text protocol, exit codes 0/1/2). |
 | `offline` | default | rules only | qwen2.5-coder-1.5b | qwen2.5-coder-7b | 6 | 600 | Deterministic, rules only. No model runtime needed; used for benchmarks and air-gapped CI. |
+| `patient` | default | small | qwen2.5-coder-1.5b | qwen2.5-coder-7b | 6 | 3600 | balanced with longer time limits, for slow CPUs (the local pipeline uses it); same model, skills and policy. |
 
 ## Policies
 

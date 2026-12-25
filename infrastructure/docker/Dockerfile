@@ -23,8 +23,11 @@ ARG RUNTIME_OS_IMAGE=ubuntu:24.04@sha256:9c7f200c07e3d4a03e7249d2c16bf66a51120fb
 ARG DOCKER_CLI_IMAGE=docker:29.1.1-cli@sha256:b6b6bfc4ba4c55a1e921d6d37e4d6e11dd3d6c73e9e7e4a712371ace91e6c106
 ARG COMPOSE_IMAGE=docker/compose-bin:v2.40.3@sha256:e39da8206cc48c6e2c99ce371935eef9d7eff7db600a993fd357de8b75621edf
 ARG BUILDX_IMAGE=docker/buildx-bin:0.30.1@sha256:cc16bd35c1bbdde2c9d4ee08cf33be55b17e6ed2188816292dbde51064105e25
+# Image signing for the publish jobs (infrastructure/pipeline.py).
+ARG COSIGN_IMAGE=ghcr.io/sigstore/cosign/cosign:v3.1.7@sha256:14c59b6bf8c81a92558aef3628978860e0ca4997797cff8d1bb363d61266134d
 
 FROM ${DOCKER_CLI_IMAGE} AS docker-cli
+FROM ${COSIGN_IMAGE} AS cosign
 FROM ${COMPOSE_IMAGE} AS docker-compose
 FROM ${BUILDX_IMAGE} AS docker-buildx
 
@@ -82,10 +85,24 @@ RUN --mount=type=secret,id=ca,required=false \
 COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker-compose /docker-compose /usr/local/lib/docker/cli-plugins/docker-compose
 COPY --from=docker-buildx /buildx /usr/local/lib/docker/cli-plugins/docker-buildx
+COPY --from=cosign /ko-app/cosign /usr/local/bin/cosign
 # Non-root by default. The `dev` Compose service runs it as root for the Docker socket and
 # hands every file it creates back to the repository's owner (infrastructure/tasks.py).
 USER 10001:10001
 WORKDIR /src
+
+# ---------------------------------------------------------------------------------------
+# CodeQL CLI with the Python queries, for the nightly security job. Local use only, amd64, never published.
+FROM ${BASE} AS codeql
+USER root
+ADD --checksum=sha256:b64de518545115d428d2acce0f500bf9e34e29f29f92c782863cce59e4f290e8 \
+  https://github.com/github/codeql-action/releases/download/codeql-bundle-v2.27.7/codeql-bundle-python-linux64.tar.zst /tmp/codeql.tar.zst
+# hadolint ignore=DL3008
+RUN apt-get update -q && apt-get install -y -q --no-install-recommends zstd && rm -rf /var/lib/apt/lists/* \
+ && tar --zstd -xf /tmp/codeql.tar.zst -C /opt && chmod -R a+rX /opt/codeql && rm /tmp/codeql.tar.zst
+USER 10001:10001
+ENV HOME=/tmp
+ENTRYPOINT ["/opt/codeql/codeql"]
 
 # ---------------------------------------------------------------------------------------
 # Model weights: the only stage that touches the network, and only while it is built.

@@ -11,6 +11,7 @@
 | Review slow / `budget_limited` | diff larger than `max_diff_chars × max_model_calls` | use `deep` profile, or review per directory with `--paths` |
 | `circuit open` | runtime failed repeatedly | wait `cooldown_s` or fix the runtime; the next call half-opens |
 | Release `docs / deploy`: `Creating Pages deployment failed`, `HttpError: Not Found` | GitHub Pages is not enabled with GitHub Actions as its source (the workflow token cannot enable it) | repository **Settings → Pages → Build and deployment → Source: GitHub Actions**; the next green `main` publishes the site |
+| GitHub Actions is unavailable or out of minutes | - | run the same jobs locally: `docker compose run --rm dev pipeline` ([pipeline](../architecture/pipeline.md#run-the-whole-pipeline-locally)) |
 | Release `bump` fails to push `Release X.Y.Z` | `main` moved while the release ran (a merge landed mid-release) | re-run the Release workflow (manual, `bump: auto`); avoid merging while a release's bump job runs |
 | `model_output` shows discards | the model cited a file not in the diff, or returned an invalid item | the reason per discard is in the audit log and the PR comment (`path not in diff`, `invalid severity`, ...) |
 | Docker build fails on corporate network | proxy/CA not visible to build containers | build with `--network host` and proxy build args; scans accept `SCAN_DOCKER_ARGS` |

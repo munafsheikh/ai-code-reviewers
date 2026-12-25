@@ -70,8 +70,8 @@ def test_readme_image_table_matches_dockerfile_and_publishing():
     stages = set(re.findall(r"^FROM \S+(?: \S+)? AS ([a-z-]+)", _text("infrastructure/docker/Dockerfile"), re.M))
     rows = re.findall(r"^\| `munafsheikh/(ai-code-reviewers[a-z-]*)` \| `([a-z-]+)` \|", readme, re.M)
     assert rows and {t for _, t in rows} <= stages
-    published = set(re.findall(r"repo: (ai-code-reviewers[a-z-]*)", _text(".github/workflows/images.yml")))
-    assert published <= {r for r, _ in rows}, published - {r for r, _ in rows}
+    published = set(re.findall(r'\("(ai-code-reviewers[a-z-]*)", (?:True|False)\)', _text("infrastructure/pipeline.py")))
+    assert published and published | {"ai-code-reviewers-base"} == {r for r, _ in rows}, published - {r for r, _ in rows}
 
 
 def test_readme_names_the_images_the_images_task_builds():

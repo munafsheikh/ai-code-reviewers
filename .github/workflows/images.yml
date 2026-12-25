@@ -45,34 +45,15 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  DOCKERFILE: infrastructure/docker/Dockerfile
-  PLATFORMS: linux/amd64,linux/arm64
   COMPOSE_PROGRESS: quiet   # build progress would otherwise land on stdout (captured outputs); errors still show
+  DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+  DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+  DOCKERHUB_NAMESPACE: ${{ vars.DOCKERHUB_NAMESPACE || github.repository_owner }}
+  VERSION: ${{ inputs.version }}
 
 jobs:
-  meta:
-    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    outputs:
-      namespace: ${{ steps.m.outputs.namespace }}
-      revision: ${{ steps.m.outputs.revision }}
-      version: ${{ steps.m.outputs.version }}
-      tags: ${{ steps.m.outputs.tags }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: {ref: "${{ inputs.revision || github.event.workflow_run.head_sha || github.sha }}"}
-      - id: m
-        env:
-          NS: ${{ vars.DOCKERHUB_NAMESPACE || github.repository_owner }}
-          VERSION: ${{ inputs.version }}
-        run: |
-          docker compose run --rm -T dev release image-tags --version "$VERSION" --revision "$(git rev-parse HEAD)" --namespace "$NS" > out-meta.env
-          cat out-meta.env >> "$GITHUB_OUTPUT"
-          { echo '```'; cat out-meta.env; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-
   base:
-    needs: meta
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -81,114 +62,36 @@ jobs:
     outputs:
       # Digest only: GitHub drops job outputs that contain a secret's value, and the
       # namespace usually equals DOCKERHUB_USERNAME.
-      digest: ${{ steps.push.outputs.digest }}
-    env:
-      REPO: docker.io/${{ needs.meta.outputs.namespace }}/ai-code-reviewers-base
+      digest: ${{ steps.push.outputs.base_digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: {ref: "${{ needs.meta.outputs.revision }}"}
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - id: tags
-        run: printf 'list<<EOF\n%s\nEOF\n' "$(for t in ${{ needs.meta.outputs.tags }}; do echo "$REPO:$t"; done)" >> "$GITHUB_OUTPUT"
-      - name: Build and push base
-        id: push
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: ${{ env.DOCKERFILE }}
-          target: base
-          platforms: ${{ env.PLATFORMS }}
-          push: true
-          provenance: mode=max
-          sbom: true
-          build-args: |
-            VERSION=${{ needs.meta.outputs.version }}
-            REVISION=${{ needs.meta.outputs.revision }}
-          tags: ${{ steps.tags.outputs.list }}
-          cache-from: type=gha,scope=base
-          cache-to: type=gha,scope=base,mode=max
-      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-      - run: cosign sign --yes "$REPO@${{ steps.push.outputs.digest }}"
+        with: {ref: "${{ inputs.revision || github.event.workflow_run.head_sha || github.sha }}"}
+      - id: push
+        run: |
+          docker compose run --rm -T dev pipeline images.base --publish --version "$VERSION"
+          cat out/pipeline/outputs.env >> "$GITHUB_OUTPUT"
 
   images:
-    needs: [meta, base]
+    needs: base
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     permissions:
       contents: read
       id-token: write
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {target: reviewer, repo: ai-code-reviewers, scan: true}
-          - {target: classifier, repo: ai-code-reviewers-classifier, scan: true}
-          - {target: change-classifiers, repo: ai-code-reviewers-change-classifiers, scan: true}
-          - {target: toolbox, repo: ai-code-reviewers-toolbox, scan: false}
-          - {target: fake-runtime, repo: ai-code-reviewers-fake-runtime, scan: false}
-          # Ollama + qwen2.5-coder:1.5b baked in; not layered on base (different runtime).
-          - {target: runtime, repo: ai-code-reviewers-runtime, scan: false}
+        # `runtime` is Ollama + qwen2.5-coder:1.5b baked in; it is not layered on base.
+        target: [reviewer, classifier, change-classifiers, toolbox, fake-runtime, runtime]
     env:
-      REPO: docker.io/${{ needs.meta.outputs.namespace }}/${{ matrix.repo }}
-      BASE_REF: docker.io/${{ needs.meta.outputs.namespace }}/ai-code-reviewers-base@${{ needs.base.outputs.digest }}
-      BUILD_ARGS: |
-        BASE=docker.io/${{ needs.meta.outputs.namespace }}/ai-code-reviewers-base@${{ needs.base.outputs.digest }}
-        VERSION=${{ needs.meta.outputs.version }}
-        REVISION=${{ needs.meta.outputs.revision }}
+      TARGET: ${{ matrix.target }}
+      BASE_DIGEST: ${{ needs.base.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: {ref: "${{ needs.meta.outputs.revision }}"}
-      - name: Free runner disk (the runtime build reads the full Ollama image for each platform)
+        with: {ref: "${{ inputs.revision || github.event.workflow_run.head_sha || github.sha }}"}
+      - name: "Runner: free disk (the runtime build reads the full Ollama image for each platform)"
         if: matrix.target == 'runtime'
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h /
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - name: Build for scanning (local, amd64)
-        if: matrix.scan
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: ${{ env.DOCKERFILE }}
-          target: ${{ matrix.target }}
-          load: true
-          build-args: ${{ env.BUILD_ARGS }}
-          tags: acr-${{ matrix.target }}:scan
-          cache-from: type=gha,scope=${{ matrix.target }}
-      - name: Vulnerability gate (new critical/high block the push)
-        if: matrix.scan
-        run: infrastructure/scripts/security-scan.sh acr-${{ matrix.target }}:scan image
-      - name: Base digest must be known
-        run: |
-          [[ "${{ needs.base.outputs.digest }}" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::base digest missing"; exit 1; }
-          echo "building on $BASE_REF"
-      - id: tags
-        run: printf 'list<<EOF\n%s\nEOF\n' "$(for t in ${{ needs.meta.outputs.tags }}; do echo "$REPO:$t"; done)" >> "$GITHUB_OUTPUT"
-      - name: Build and push ${{ matrix.target }}
-        id: push
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: ${{ env.DOCKERFILE }}
-          target: ${{ matrix.target }}
-          platforms: ${{ env.PLATFORMS }}
-          push: true
-          provenance: mode=max
-          sbom: true
-          build-args: ${{ env.BUILD_ARGS }}
-          tags: ${{ steps.tags.outputs.list }}
-          cache-from: type=gha,scope=${{ matrix.target }}
-          cache-to: type=gha,scope=${{ matrix.target }},mode=max
-      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-      - run: cosign sign --yes "$REPO@${{ steps.push.outputs.digest }}"
-      - run: echo "- \`$REPO@${{ steps.push.outputs.digest }}\` (base \`$BASE_REF\`)" >> "$GITHUB_STEP_SUMMARY"
+      - run: docker compose run --rm -T dev pipeline "images.$TARGET" --publish --version "$VERSION" --base-digest "$BASE_DIGEST"

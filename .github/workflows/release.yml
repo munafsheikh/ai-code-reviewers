@@ -65,41 +65,12 @@ jobs:
       - id: p
         env:
           GH_TOKEN: ${{ github.token }}
-          EVENT: ${{ github.event_name }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-          BUMP: ${{ inputs.bump }}
-          VERSION: ${{ inputs.version }}
+          BUMP: ${{ inputs.bump || 'auto' }}
+          VERSION: ${{ github.event_name == 'push' && github.ref_name || inputs.version }}
         run: |
-          set -euo pipefail
-          out() { echo "$1=$2" >> "$GITHUB_OUTPUT"; echo "- $1: \`$2\`" >> "$GITHUB_STEP_SUMMARY"; }
-          sha=$(git rev-parse HEAD); out sha "$sha"
-          if [ "$EVENT" = push ] || [ -n "$VERSION" ]; then
-            v="${VERSION:-${GITHUB_REF_NAME#v}}"; v="${v#v}"
-            docker compose run --rm -T dev release check "$v"
-            if ! git rev-parse -q --verify "refs/tags/v$v" >/dev/null; then
-              git merge-base --is-ancestor "$sha" origin/main || { echo "::error::$sha is not on main"; exit 1; }
-              git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" tag -a "v$v" -m "v$v" "$sha"
-              git push origin "v$v"
-            fi
-            out mode publish; out version "$v"; exit 0
-          fi
-          if [ "$EVENT" = workflow_run ] && [ "$HEAD_SHA" != "$sha" ]; then
-            echo "main moved past $HEAD_SHA; the CI run for $sha releases it" >> "$GITHUB_STEP_SUMMARY"
-            out mode none; exit 0
-          fi
-          labels=""
-          if [ "$EVENT" = workflow_run ]; then
-            labels=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/pulls" --jq '[.[0].labels[]?.name] | join(" ")' || true)
-          elif [ "${BUMP:-auto}" != auto ]; then
-            labels="release:$BUMP"
-          fi
-          args=(); for l in $labels; do args+=(--label "$l"); done
-          plan=$(docker compose run --rm -T dev release plan "${args[@]}"); echo "$plan"
-          v=$(jq -r '.next // empty' <<<"$plan")
-          echo "- plan: \`$plan\`" >> "$GITHUB_STEP_SUMMARY"
-          if [ -z "$v" ]; then out mode none; exit 0; fi
-          if git rev-parse -q --verify "refs/tags/v$v" >/dev/null; then echo "::error::v$v already exists"; exit 1; fi
-          out mode bump; out version "$v"
+          docker compose run --rm -T dev pipeline release.plan --publish --bump "$BUMP" --version "$VERSION" --head-sha "$HEAD_SHA"
+          tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY" < out/pipeline/outputs.env
 
   bump:
     needs: plan
@@ -111,26 +82,17 @@ jobs:
     outputs:
       sha: ${{ steps.push.outputs.sha }}
     env:
+      GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.plan.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.plan.outputs.sha }}
           fetch-depth: 0
-      - name: Write version ${{ env.VERSION }}
-        run: docker compose run --rm -T dev release apply "$VERSION"
-      - name: Re-test the bumped tree (validate, lint, tests, docs, benchmark gate)
-        run: docker compose run --rm -T dev ci
-      - name: Commit, tag, push atomically
-        id: push
+      - id: push
         run: |
-          set -euo pipefail
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -qam "Release $VERSION"
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            tag -a "v$VERSION" -m "v$VERSION"
-          git push --atomic origin "HEAD:refs/heads/main" "refs/tags/v$VERSION"
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          docker compose run --rm -T dev pipeline release.bump --publish --version "$VERSION"
+          cat out/pipeline/outputs.env >> "$GITHUB_OUTPUT"
 
   publish:
     needs: [plan, bump]
@@ -142,71 +104,19 @@ jobs:
       contents: write        # GitHub release
       packages: write        # GHCR push
       id-token: write        # keyless signing
-      attestations: write
     outputs:
       sha: ${{ steps.v.outputs.sha }}
     env:
-      IMAGE: ghcr.io/${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.plan.outputs.version }}
+      TEST: ${{ needs.plan.outputs.mode == 'publish' && '--test' || '' }}   # a hand-made tag; `bump` tested the automatic path
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {ref: "v${{ needs.plan.outputs.version }}"}
-      - name: Every version reference must equal the tag
-        id: v
+      - id: v
         run: |
-          docker compose run --rm -T dev release check "$VERSION"
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      - name: Test a hand-made tag (the automatic path tested it in `bump`)
-        if: needs.plan.outputs.mode == 'publish'
-        run: docker compose run --rm -T dev ci
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - name: Build for scanning (local, amd64)
-        run: docker compose run --rm -T dev build --image acr-reviewer:release
-      - name: Vulnerability gate (new critical/high block the release)
-        run: infrastructure/scripts/security-scan.sh acr-reviewer:release image
-      - name: SBOM
-        run: infrastructure/scripts/security-scan.sh acr-reviewer:release sbom
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build and push (amd64, arm64)
-        id: push
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: infrastructure/docker/Dockerfile
-          target: reviewer
-          platforms: linux/amd64,linux/arm64
-          push: true
-          provenance: mode=max
-          sbom: true
-          build-args: |
-            VERSION=${{ env.VERSION }}
-            REVISION=${{ steps.v.outputs.sha }}
-          tags: |
-            ${{ env.IMAGE }}:${{ env.VERSION }}
-            ${{ env.IMAGE }}:latest
-      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
-      - name: Sign image and attach SBOM attestation (keyless)
-        env:
-          DIGEST: ${{ steps.push.outputs.digest }}
-        run: |
-          cosign sign --yes "$IMAGE@$DIGEST"
-          cosign attest --yes --type cyclonedx --predicate out/security/sbom.cdx.json "$IMAGE@$DIGEST"
-          cosign verify "$IMAGE@$DIGEST" --certificate-identity-regexp "^https://github.com/${{ github.repository }}/" \
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null
-      - name: GitHub release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DIGEST: ${{ steps.push.outputs.digest }}
-        run: |
-          docker compose run --rm -T dev release notes "$VERSION" > notes.md
-          printf '\n**Image:** `%s@%s`\n\nVerify: `cosign verify %s@%s --certificate-identity-regexp "^https://github.com/%s/" --certificate-oidc-issuer https://token.actions.githubusercontent.com`\n' \
-            "$IMAGE" "$DIGEST" "$IMAGE" "$DIGEST" "${{ github.repository }}" >> notes.md
-          gh release create "v$VERSION" --verify-tag --title "v$VERSION" --notes-file notes.md out/security/sbom.cdx.json
+          docker compose run --rm -T dev pipeline release.publish --publish --version "$VERSION" $TEST
+          cat out/pipeline/outputs.env >> "$GITHUB_OUTPUT"
 
   images:
     needs: [plan, publish]
