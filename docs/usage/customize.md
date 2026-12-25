@@ -32,7 +32,7 @@ from three places, all optional and combined in this order:
 git diff main... | docker run --rm -i --read-only --network acr \
   -v "$PWD/instructions.d:/etc/acr/instructions.d:ro" \
   -e ACR_MODEL_HOST=http://llm-runtime:11434 \
-  munafsheikh/ai-code-reviewers:0.13.0 review --profile balanced
+  munafsheikh/ai-code-reviewers:0.13.1 review --profile balanced
 
 # or one file for this run, or inline:
 ... review --instructions .github/review-instructions.md
@@ -93,7 +93,7 @@ developer and pipeline runs exactly the same review. This is
 [`examples/custom-image`](https://github.com/munafsheikh/ai-code-reviewers/tree/main/examples/custom-image):
 
 ```dockerfile
-ARG REVIEWER_IMAGE=munafsheikh/ai-code-reviewers:0.13.0
+ARG REVIEWER_IMAGE=munafsheikh/ai-code-reviewers:0.13.1
 FROM ${REVIEWER_IMAGE}
 COPY instructions.d/ /etc/acr/instructions.d/
 COPY skills.d/ /etc/acr/skills.d/
@@ -124,7 +124,7 @@ does the same from the published images:
 ```yaml
 services:
   reviewer:
-    image: munafsheikh/ai-code-reviewers:0.13.0
+    image: munafsheikh/ai-code-reviewers:0.13.1
     volumes:
       - ./instructions.d:/etc/acr/instructions.d:ro
       - ./skills.d:/etc/acr/skills.d:ro
@@ -165,10 +165,10 @@ it. This matters most with the large tier (`deep`, `gpu`). The two stages share 
 file, `acr.classification/v1`:
 
 ```bash
-docker run --rm -i --network acr munafsheikh/ai-code-reviewers-classifier:0.13.0 \
+docker run --rm -i --network acr munafsheikh/ai-code-reviewers-classifier:0.13.1 \
   < change.diff > classification.json
 docker run --rm -i --network acr -v "$PWD/classification.json:/in/c.json:ro" \
-  munafsheikh/ai-code-reviewers:0.13.0 review --classification /in/c.json < change.diff
+  munafsheikh/ai-code-reviewers:0.13.1 review --classification /in/c.json < change.diff
 ```
 
 The same with the repository's Compose stack: `docker compose run --rm -T classifier < change.diff`.
@@ -204,10 +204,10 @@ network. It writes `acr.labels/v1`: per classifier its labels, the rule and line
 and a flat `labels` map (`db-changes.db_impact`) for later stages and gates.
 
 ```bash
-docker run --rm -i --network none munafsheikh/ai-code-reviewers-change-classifiers:0.13.0 \
+docker run --rm -i --network none munafsheikh/ai-code-reviewers-change-classifiers:0.13.1 \
   < change.diff > labels.json
 # with coverage reports of the base and the change (Cobertura or JaCoCo XML, LCOV, coverage.py or istanbul JSON):
-docker run --rm -i --network none -v "$PWD/cov:/in:ro" munafsheikh/ai-code-reviewers-change-classifiers:0.13.0 \
+docker run --rm -i --network none -v "$PWD/cov:/in:ro" munafsheikh/ai-code-reviewers-change-classifiers:0.13.1 \
   --diff - --coverage-before /in/base.xml --coverage-after /in/head.xml < change.diff > labels.json
 ```
 
@@ -294,7 +294,7 @@ can block. Raise it per run when you want less noise:
 
 ```bash
 git diff main... | docker run --rm -i --read-only --network none \
-  munafsheikh/ai-code-reviewers:0.13.0 review --profile offline --min-confidence high
+  munafsheikh/ai-code-reviewers:0.13.1 review --profile offline --min-confidence high
 # Minimum confidence: high (from --min-confidence); hidden below it: 1 critical, 1 major
 ```
 
