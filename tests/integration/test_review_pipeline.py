@@ -11,7 +11,7 @@ import pytest
 
 from orchestrator import config as cfg
 from orchestrator.engine.review import run_review
-from tests.conftest import fixture_diff
+from tests.conftest import fixture_diff, set_pins
 
 
 def test_balanced_review_merges_rule_and_model_findings(runtime):
@@ -65,8 +65,7 @@ def test_model_digest_mismatch_disables_model(runtime, tmp_path, monkeypatch):
     import shutil
 
     shutil.copytree(cfg.home(), root, ignore=shutil.ignore_patterns(".git", ".acr-cache", "__pycache__", ".venv"))
-    mf = root / "models/registry/qwen2.5-coder-1.5b.toml"
-    mf.write_text(mf.read_text().replace('digest = ""', 'digest = "sha256:' + "f" * 64 + '"'))
+    set_pins(root / "models/registry", "sha256:" + "f" * 64, "qwen2.5-coder-1.5b")
     r = run_review(fixture_diff("python-unsafe"), "balanced", root=root)
     assert "model_integrity_mismatch" in [e["action"] for e in r["run"]["recovery_events"]]
     assert r["run"]["degraded"] and all(f["source"] == "rule" for f in r["findings"])

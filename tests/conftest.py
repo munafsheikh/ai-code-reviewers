@@ -1,4 +1,6 @@
 import os
+import re
+import shutil
 import threading
 from pathlib import Path
 
@@ -41,6 +43,24 @@ def fast_retry(monkeypatch, tmp_path):
     p = tmp_path / "profile.toml"
     p.write_text('extends = "balanced"\nid = "test"\n[retry]\nattempts = 3\nbase_delay_s = 0.01\nmax_delay_s = 0.02\n')
     return str(p)
+
+
+def set_pins(registry: Path, digest: str = "", ids: str = "*") -> None:
+    """Rewrite the digest of the matching manifests; the default empty digest makes them unpinned."""
+    for f in registry.glob(f"{ids}.toml"):
+        text, n = re.subn(r'^digest = "[^"]*"', f'digest = "{digest}"', f.read_text(), flags=re.M)
+        assert n == 1, f"{f.name}: expected one digest line"
+        f.write_text(text)
+
+
+@pytest.fixture
+def unpinned_home(monkeypatch, tmp_path):
+    """A copy of the repository whose models are all unpinned, set as ACR_HOME."""
+    root = tmp_path / "home"
+    shutil.copytree(ROOT, root, ignore=shutil.ignore_patterns(".git", ".acr-cache", "__pycache__", ".venv", "out"))
+    set_pins(root / "models/registry")
+    monkeypatch.setenv("ACR_HOME", str(root))
+    return root
 
 
 def fixture_diff(name: str) -> str:

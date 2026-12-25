@@ -4,6 +4,9 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Security
+- All 18 registry models are pinned to a full sha256 digest. A runtime holding a different build of a registered model (for example after its tag moved) now fails the integrity check, and that model's review falls back to rules only; pull the model again or update the pin. Models stay `candidate`.
+
 ## [0.13.0] - 2026-12-20
 
 ### Added

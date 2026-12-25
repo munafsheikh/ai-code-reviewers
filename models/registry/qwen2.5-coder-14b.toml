@@ -22,7 +22,7 @@ hf = "Qwen/Qwen2.5-Coder-14B-Instruct"
 
 [integrity]
 algorithm = "sha256"
-digest = ""                   # pin with: acr models verify --pin (records the runtime-reported digest)
+digest = "sha256:9ec8897f747e246e970bc5cfdda85d22f1123dc2e3d34978a010a75968716849"
 
 [limits]
 context_tokens = 32768

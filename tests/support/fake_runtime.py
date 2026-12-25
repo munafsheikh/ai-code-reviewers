@@ -10,6 +10,7 @@ Behaviour is controlled by environment variables:
   FAKE_DELAY_SECONDS   sleep before answering inference calls
   FAKE_MODELS          comma-separated model ids reported by /api/tags
   FAKE_RECORD_FILE     append every POST body (JSON lines) to this file
+  FAKE_REGISTRY        model registry whose pinned digests /api/tags reports (default: <root>/models/registry)
 
 Without FAKE_RESPONSE_TEXT the runtime answers with a JSON findings array
 derived from simple keyword matches in the prompt's DIFF section, which is
@@ -25,7 +26,9 @@ import re
 import sys
 import threading
 import time
+import tomllib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 _lock = threading.Lock()
 _calls = {"inference": 0}
@@ -35,6 +38,18 @@ SCRIPTED = [
     (re.compile(r"\"\s*\+\s*\w+\s*\+\s*\"?.*(SELECT|INSERT|UPDATE|DELETE)", re.I), "critical", "SQL built by string concatenation"),
     (re.compile(r"(SELECT|INSERT|UPDATE|DELETE)[^\n]*\"\s*\+", re.I), "critical", "SQL built by string concatenation"),
 ]
+
+
+def _digests() -> dict[str, str]:
+    """Pinned digest per runtime ref: a runtime holding the registry's models reports exactly these."""
+    root = Path(os.environ.get("FAKE_REGISTRY") or Path(__file__).resolve().parents[2] / "models" / "registry")
+    out = {}
+    for f in root.glob("*.toml"):
+        d = tomllib.loads(f.read_text(encoding="utf-8"))
+        pin = d.get("integrity", {}).get("digest", "").removeprefix("sha256:")
+        if pin:
+            out[d["source"]["ref"]] = pin
+    return out
 
 
 def _scripted_findings(prompt: str) -> str:
@@ -99,7 +114,9 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, b"Ollama is running")
         elif self.path == "/api/tags":
             models = [m for m in os.environ.get("FAKE_MODELS", "qwen2.5-coder:0.5b,qwen2.5-coder:1.5b").split(",") if m]
-            self._send(200, {"models": [{"name": m, "model": m, "digest": hashlib.sha256(m.encode()).hexdigest()} for m in models]})
+            pins = _digests()
+            tags = [{"name": m, "model": m, "digest": pins.get(m) or hashlib.sha256(m.encode()).hexdigest()} for m in models]
+            self._send(200, {"models": tags})
         elif self.path in ("/v1/models", "/models"):
             self._send(200, {"data": [{"id": "local-model"}]})
         else:

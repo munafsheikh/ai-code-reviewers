@@ -22,7 +22,7 @@ hf = "mistralai/Codestral-22B-v0.1"
 
 [integrity]
 algorithm = "sha256"
-digest = ""                   # pin with: acr models verify --pin (records the runtime-reported digest)
+digest = "sha256:0898a8b286d56d8105587049fec69634fce83c957230fc13f0acfe03b7b11909"
 
 [limits]
 context_tokens = 32768

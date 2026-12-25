@@ -62,8 +62,8 @@ files it as an issue. No automatic merges; no third-party skills/models are fetc
 
 - No real model inference was executed in the sandbox (model registry unreachable). The
   `model-e2e` workflow runs Ollama + `qwen2.5-coder:0.5b` on GitHub-hosted runners.
-- Model manifests are `candidate` with unpinned digests until `acr models verify --pin` runs on a
-  trusted runtime; the `strict` policy refuses unpinned models.
+- Model manifests are pinned by digest but stay `candidate` until promoted on benchmark evidence;
+  the `strict` policy refuses unpinned models.
 - Model-tier thresholds in `policies/quality-gates/benchmarks.toml` are provisional until weekly
   evaluations accumulate evidence.
 - The diff parser treats a removed line starting with `--- ` immediately followed by an added line

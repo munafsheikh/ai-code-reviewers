@@ -23,7 +23,7 @@ hf = "openai/gpt-oss-20b"
 
 [integrity]
 algorithm = "sha256"
-digest = ""                   # pin with: acr models verify --pin (records the runtime-reported digest)
+digest = "sha256:f38aa0c53da5f8c49d08c43a99df24ff53167fe68e24664a7777288e7656fdfe"
 
 [limits]
 context_tokens = 131072

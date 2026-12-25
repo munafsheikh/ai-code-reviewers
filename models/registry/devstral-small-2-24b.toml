@@ -22,7 +22,7 @@ hf = "mistralai/Devstral-Small-2-24B-Instruct-2512"
 
 [integrity]
 algorithm = "sha256"
-digest = ""                   # pin with: acr models verify --pin (records the runtime-reported digest)
+digest = "sha256:24277f07f62db8f9cb68e9dfc679ea1818a7fbac47a50eff0a701d3f645b63c8"
 
 [limits]
 context_tokens = 131072
