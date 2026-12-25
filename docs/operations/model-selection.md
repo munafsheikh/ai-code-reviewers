@@ -72,8 +72,8 @@ why (`run.routing[].reason`, `degraded: true`).
    model, all in parallel. Each pulls the tag on a GitHub runner (proving it exists), records
    its full digest, runs the benchmark suite through the model and publishes a comparison
    table. Jobs for models over 6 GB free the runner's preinstalled toolchains first, which fits
-   every registered model; models that need more RAM than the runner's 16 GB are pulled and
-   pinned but not benchmarked.
+   every registered model; models that need more RAM than the runner's 16 GB run with swap
+   on the runner's temp disk, so their latency column (marked "swap") is not representative.
 2. Pin: the run's `pinned-manifests` artifact holds the manifests with those digests recorded
    (its step summary shows the diff); copy them into a PR. On your own trusted runtime,
    `acr models verify --pin` does the same.

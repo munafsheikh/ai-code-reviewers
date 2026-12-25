@@ -71,3 +71,14 @@ def test_plan_carries_ram_and_pin_records_full_digests_only(tmp_path, capsys):
     )
     assert mm.pin(str(res), str(reg)) == 1  # a different digest for a pinned model is an error
     assert (reg / "qwen2.5-coder-0.5b.toml").read_text() == before
+
+
+def test_report_marks_latency_measured_with_swap(tmp_path, capsys):
+    run = tmp_path / "gemma4-26b"
+    run.mkdir()
+    bench = {"metrics": {"precision": 1.0, "latency_ms_p50": 900.0}, "cases": []}
+    (run / "result.json").write_text(
+        json.dumps({"id": "gemma4-26b", "ref": "gemma4:26b", "pulled": True, "digest": "d" * 64, "bench": bench, "swap_mb": 8800})
+    )
+    assert mm.report(str(tmp_path)) == 0
+    assert "| 900.0 (swap) |" in capsys.readouterr().out
