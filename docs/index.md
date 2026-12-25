@@ -17,6 +17,7 @@ git diff main... | docker run --rm -i --read-only --network none \
 
 | Start here | |
 |---|---|
+| [For business teams](business/quick-start.md) | Not technical? See what you get, what to do and how |
 | [Getting started](usage/getting-started.md) | Run your first review, then add the model and CI |
 | [Code review examples](usage/examples.md) | Real changes and what the reviewer says about them |
 | [Customize reviews](usage/customize.md) | Add team instructions, rules or another model |

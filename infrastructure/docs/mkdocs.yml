@@ -53,6 +53,7 @@ validation:
 
 nav:
   - Home: index.md
+  - For business: business/quick-start.md
   - Using it:
       - Getting started: usage/getting-started.md
       - Code review examples: usage/examples.md
