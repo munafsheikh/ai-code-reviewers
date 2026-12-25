@@ -1,0 +1,2 @@
+description = "Docs page with a placeholder, an unresolved merge conflict, a machine-local path and a plain-HTTP link."
+expected_gate = "block"

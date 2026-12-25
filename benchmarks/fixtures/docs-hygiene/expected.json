@@ -1,0 +1,29 @@
+{
+  "findings": [
+    {
+      "path": "docs/payments.md",
+      "line": 7,
+      "rule_id": "DOC-101"
+    },
+    {
+      "path": "docs/payments.md",
+      "line": 9,
+      "rule_id": "DOC-102"
+    },
+    {
+      "path": "docs/payments.md",
+      "line": 13,
+      "rule_id": "DOC-102"
+    },
+    {
+      "path": "docs/payments.md",
+      "line": 15,
+      "rule_id": "DOC-103"
+    },
+    {
+      "path": "docs/payments.md",
+      "line": 17,
+      "rule_id": "DOC-104"
+    }
+  ]
+}

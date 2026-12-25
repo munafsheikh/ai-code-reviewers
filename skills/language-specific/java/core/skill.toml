@@ -29,21 +29,21 @@ id = "JAVA-002"
 title = "Optional.get() without presence check"
 severity = "minor"
 confidence = "low"
-pattern = '\.(?:findFirst|findAny|max|min)\(\)[^;]*\.get\(\)'
+pattern = '\.(?:findFirst|findAny)\(\)[^;]*\.get\(\)|\.(?:max|min)\((?:[^()]|\([^()]*\))*\)\s*\.get\(\)'
 explanation = "Calling get() on an empty Optional throws NoSuchElementException."
 remediation = "Use orElse/orElseThrow with a meaningful exception, or ifPresent."
-examples.match = ["var u = users.stream().findFirst().get();"]
-examples.no_match = ["users.stream().findFirst().orElseThrow();"]
+examples.match = ["var u = users.stream().findFirst().get();", "return entries.stream().max(Entry::compareTo).get();", "xs.stream().min(Comparator.comparing(X::at)).get()"]
+examples.no_match = ["users.stream().findFirst().orElseThrow();", "int m = Math.max(a, b);", "xs.stream().max(cmp).orElseThrow()"]
 
 [[rules]]
 id = "JAVA-003"
 title = "String compared with =="
 severity = "major"
 confidence = "medium"
-pattern = '''(?:"[^"]*"\s*[!=]=\s*\w|\w\s*[!=]=\s*"[^"]*")'''
+pattern = '''(?:"[^"]*"\s*[!=]=\s*\w|[\w)\]]\s*[!=]=\s*"[^"]*")'''
 explanation = "== compares references, not contents; equal strings may compare unequal."
 remediation = "Use equals() (or Objects.equals for nullable values)."
-examples.match = ['if (status == "OK") {', 'if ("x" != name)']
+examples.match = ['if (status == "OK") {', 'if ("x" != name)', 'if (e.status() == "SETTLED") {', 'if (parts[0] != "v1")']
 examples.no_match = ['if ("OK".equals(status)) {', "if (count == 0)"]
 
 [[rules]]
