@@ -41,19 +41,40 @@ def _matches(f: dict, e: dict) -> bool:
 
 
 def score(findings: list[dict], expected: list[dict], min_severity: str = "info") -> dict[str, int]:
+    s = score_detail(findings, expected, min_severity)
+    return {"tp": s["tp"], "fp": len(s["unmatched"]), "fn": len(s["missed"])}
+
+
+def _brief(f: dict) -> dict[str, Any]:
+    """What a person needs to judge an unexpected finding: real issue the fixture lacks, or a false positive."""
+    loc = f["location"]
+    return {
+        "path": loc["path"],
+        "line": loc["start_line"],
+        "rule_id": f.get("rule_id"),
+        "category": f["category"],
+        "severity": f["severity"],
+        "confidence": f.get("confidence"),
+        "source": f.get("source"),
+        "model": f.get("model"),
+        "title": f["title"],
+    }
+
+
+def score_detail(findings: list[dict], expected: list[dict], min_severity: str = "info") -> dict[str, Any]:
     from orchestrator.contracts import severity_rank
 
     got = [f for f in findings if severity_rank(f["severity"]) >= severity_rank(min_severity)]
     tp_expected = set()
-    fp = 0
+    unmatched = []
     for f in got:
         hit = next((i for i, e in enumerate(expected) if i not in tp_expected and _matches(f, e)), None)
         if hit is None:
-            fp += 1
+            unmatched.append(_brief(f))
         else:
             tp_expected.add(hit)
-    tp = len(tp_expected)
-    return {"tp": tp, "fp": fp, "fn": len(expected) - tp}
+    missed = [e for i, e in enumerate(expected) if i not in tp_expected]
+    return {"tp": len(tp_expected), "unmatched": unmatched, "missed": missed}
 
 
 def _ratio(a: int, b: int) -> float:
@@ -73,7 +94,8 @@ def run(profile: str = "offline", repeat: int = 1, root: Path | None = None, pol
             res = run_review(case["diff"], profile, policy, audit=Audit(log_stream=open("/dev/null", "w")), root=root)
             latencies.append((time.monotonic() - t0) * 1000)
             runs.append(res)
-        s = score(runs[0]["findings"], case["expected"])
+        detail = score_detail(runs[0]["findings"], case["expected"])
+        s = {"tp": detail["tp"], "fp": len(detail["unmatched"]), "fn": len(detail["missed"])}
         for k in totals:
             totals[k] += s[k]
         fps = [{f["fingerprint"] for f in r["findings"]} for r in runs]
@@ -87,6 +109,8 @@ def run(profile: str = "offline", repeat: int = 1, root: Path | None = None, pol
                 "expected_gate": case.get("expected_gate"),
                 "stability": round(min(jac), 4),
                 "degraded": runs[0]["run"]["degraded"],
+                "unmatched": detail["unmatched"],
+                "missed": detail["missed"],
             }
         )
     tp, fp, fn = totals["tp"], totals["fp"], totals["fn"]
@@ -130,4 +154,17 @@ def to_markdown(result: dict[str, Any]) -> str:
         f"| {r['case']} | {r['tp']} | {r['fp']} | {r['fn']} | {r['gate']} | {r['expected_gate'] or '-'} | {r['stability']} |"
         for r in result["cases"]
     ]
+    odd = [(r["case"], "unexpected", f) for r in result["cases"] for f in r.get("unmatched", [])]
+    odd += [(r["case"], "missed", e) for r in result["cases"] for e in r.get("missed", [])]
+    if odd:
+        out += [
+            "",
+            "| Case | Kind | Path:line | Rule / category | Severity | Confidence | Source | Title |",
+            "|---|---|---|---|---|---|---|---|",
+        ]
+        out += [
+            f"| {c} | {k} | `{f['path']}:{f['line']}` | {f.get('rule_id') or f.get('category') or '-'} | {f.get('severity', '-')} | "
+            f"{f.get('confidence', '-')} | {f.get('model') or f.get('source') or '-'} | {f.get('title', '-')} |"
+            for c, k, f in odd
+        ]
     return "\n".join(out) + "\n"

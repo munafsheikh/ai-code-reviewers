@@ -71,3 +71,35 @@ def test_plan_carries_ram_and_pin_records_full_digests_only(tmp_path, capsys):
     )
     assert mm.pin(str(res), str(reg)) == 1  # a different digest for a pinned model is an error
     assert (reg / "qwen2.5-coder-0.5b.toml").read_text() == before
+
+
+def _result(tmp_path, mid, cases):
+    run = tmp_path / mid
+    run.mkdir()
+    bench = {"metrics": {"precision": 1.0, "recall": 1.0}, "cases": cases}
+    (run / "result.json").write_text(json.dumps({"id": mid, "ref": mid, "pulled": True, "digest": "e" * 64, "bench": bench}))
+
+
+def test_report_fails_a_model_degraded_on_every_case(tmp_path, capsys):
+    _result(tmp_path, "qwen2.5-coder-14b", [{"case": "a", "degraded": True}, {"case": "b", "degraded": True}])
+    assert mm.report(str(tmp_path)) == 1
+    out = capsys.readouterr().out
+    assert "MODEL FAILED" in out and "| 1.0 |" not in out.split("qwen2.5-coder-14b")[1].splitlines()[0]
+
+
+def test_report_lists_each_unexpected_and_missed_finding(tmp_path, capsys):
+    fp = {
+        "path": "svc/a.py",
+        "line": 7,
+        "rule_id": None,
+        "category": "security",
+        "severity": "major",
+        "confidence": "medium",
+        "title": "SQL built by concat",
+    }
+    miss = {"path": "svc/b.py", "line": 3, "rule_id": "PY-003"}
+    _result(tmp_path, "qwen2.5-coder-1.5b", [{"case": "py", "degraded": False, "unmatched": [fp], "missed": [miss]}])
+    assert mm.report(str(tmp_path)) == 0
+    out = capsys.readouterr().out
+    assert "| py | unexpected | `svc/a.py:7` | security | major | medium | SQL built by concat |" in out
+    assert "| py | missed | `svc/b.py:3` | PY-003 |" in out
