@@ -73,7 +73,7 @@ flowchart LR
 |---|---|---|
 | Skills (rules + prompts): code categories, `documentation`, `refinement` | `skills/` | [catalog](docs/generated/skills.md) · [categories & coverage](docs/development/extending.md#categories-and-coverage) |
 | Models: 18 manifests, 11 families, no weights | `models/registry/` | [catalog](docs/generated/models.md) · [selection guide](docs/operations/model-selection.md) |
-| Profiles `fast · balanced · deep · laptop · gpu · offline · legacy` | `profiles/` | [profiles & policies](docs/generated/profiles.md) |
+| Profiles `fast · balanced · deep · laptop · patient · gpu · offline · legacy` | `profiles/` | [profiles & policies](docs/generated/profiles.md) |
 | Policies (gate, model trust, baseline) | `policies/` | [profiles & policies](docs/generated/profiles.md) |
 | Wrappers (runtime adapters) | `wrappers/` | [custom wrappers](wrappers/custom/README.md) |
 | Contracts | `orchestrator/schemas/` | [schemas](docs/generated/schemas.md) |
@@ -186,6 +186,7 @@ All adapters run the same reviewer image, so the same diff and profile go throug
 
 ```bash
 docker compose run --rm dev ci              # validate · lint · tests (coverage gate) · docs check · benchmark gate
+docker compose run --rm dev pipeline        # everything GitHub runs on a push, on this machine
 docker compose run --rm dev help            # every task
 docker compose run --rm dev shell           # interactive toolbox shell
 docker compose run --rm dev e2e             # Compose end-to-end with a deterministic fake runtime

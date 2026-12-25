@@ -96,40 +96,18 @@ runs:
       shell: bash
       env:
         BASE: ${{ inputs.base-ref || github.event.pull_request.base.ref || github.event.repository.default_branch }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         PATHS: ${{ inputs.paths }}
         # On pull requests HEAD is GitHub's ephemeral merge commit; review (and link) the PR head instead.
         HEAD_REF: ${{ inputs.head-ref || github.event.pull_request.head.sha || github.sha }}
-      run: |
-        set -euo pipefail
-        # A new branch's push has an all-zero "before": review against the default branch instead.
-        if [[ "$BASE" =~ ^0+$ ]]; then BASE="${{ github.event.repository.default_branch }}"; fi
-        if [[ "$BASE" =~ ^[0-9a-f]{40}$ ]]; then
-          git cat-file -e "$BASE^{commit}" 2>/dev/null || git fetch --no-tags --depth=200 origin "$BASE"
-          base_rev="$BASE"
-        else
-          git fetch --no-tags --depth=200 origin "$BASE"
-          base_rev="origin/$BASE"
-        fi
-        git cat-file -e "$HEAD_REF^{commit}" 2>/dev/null || git fetch --no-tags --depth=200 origin "$HEAD_REF"
-        HEAD_REF_RESOLVED=$(git rev-parse "$HEAD_REF")
-        read -r -a specs <<< "$PATHS"
-        git -c core.fsmonitor=false diff --no-color --no-ext-diff --no-textconv "$base_rev...$HEAD_REF_RESOLVED" -- "${specs[@]}" > "$RUNNER_TEMP/acr.diff"
-        echo "diff lines: $(wc -l < "$RUNNER_TEMP/acr.diff")"
+      run: '"$GITHUB_ACTION_PATH/acr-review.sh" diff'
 
     - name: Prepare reviewer image
       id: image
       shell: bash
       env:
         IMAGE: ${{ inputs.image }}
-      run: |
-        set -euo pipefail
-        if [ -z "$IMAGE" ]; then
-          IMAGE="acr-reviewer:action-$(git -C "$GITHUB_ACTION_PATH" rev-parse --short HEAD 2>/dev/null || echo local)"
-          docker build -q -f "$GITHUB_ACTION_PATH/../../infrastructure/docker/Dockerfile" -t "$IMAGE" "$GITHUB_ACTION_PATH/../.."
-        else
-          docker pull -q "$IMAGE"
-        fi
-        echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+      run: '"$GITHUB_ACTION_PATH/acr-review.sh" image'
 
     - name: Start model runtime
       if: inputs.merge-results == '' && inputs.runtime-image != '' && inputs.profile != 'offline'
@@ -137,18 +115,7 @@ runs:
       env:
         RUNTIME_IMAGE: ${{ inputs.runtime-image }}
         MODELS: ${{ inputs.pull-models }}
-      run: |
-        set -euo pipefail
-        docker network create acr-net >/dev/null 2>&1 || true
-        docker run -d --name llm-runtime --network acr-net -v acr-models:/root/.ollama "$RUNTIME_IMAGE" >/dev/null
-        for i in $(seq 1 30); do docker exec llm-runtime ollama list >/dev/null 2>&1 && break; sleep 2; done
-        # A runtime image with the models baked in (munafsheikh/ai-code-reviewers-runtime) needs no pull.
-        have=$(docker exec llm-runtime ollama list | awk 'NR>1 {print $1}')
-        for m in $MODELS; do
-          case " $(echo $have) " in *" $m "*|*" $m:latest "*) echo "$m: already in the image"; continue;; esac
-          for attempt in 1 2 3; do docker exec llm-runtime ollama pull "$m" && break || sleep $((attempt * 5)); done
-        done
-        docker exec llm-runtime ollama list
+      run: '"$GITHUB_ACTION_PATH/acr-review.sh" runtime'
 
     - name: Review
       id: review
@@ -166,65 +133,7 @@ runs:
         MERGE: ${{ inputs.merge-results }}
         LANES: ${{ inputs.lane-names }}
         OUT: ${{ inputs.output-dir }}
-      run: |
-        set +e -uo pipefail   # composite steps run with bash -e; the exit code is handled below
-        mkdir -p "$OUT" && chmod 0777 "$OUT"
-        if [ -n "$MERGE" ]; then
-          mounts=(); files=(); i=0
-          for f in $MERGE; do mounts+=(-v "$PWD/$f:/in/$i.json:ro"); files+=("/in/$i.json"); i=$((i + 1)); done
-          [ "$i" -gt 0 ] || { echo "::error::merge-results matched no files"; exit 2; }
-          args=(merge "${files[@]}" --format json,sarif,markdown,legacy --out-dir /out --stdout markdown)
-          [ -n "$LANES" ] && args+=(--names "$LANES")
-          [ -n "$MIN_CONFIDENCE" ] && args+=(--min-confidence "$MIN_CONFIDENCE")
-          [ -n "$POLICY" ] && args+=(--policy "$POLICY")
-          docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges:true --network none \
-            --tmpfs /tmp -v "$PWD/$OUT:/out" "${mounts[@]}" "$IMAGE" "${args[@]}" 2> "$OUT/review.log"
-          code=$?
-        else
-          HEAD_REF_RESOLVED=$(git rev-parse "$HEAD_REF")
-          net=(); docker network inspect acr-net >/dev/null 2>&1 && net=(--network acr-net)
-          args=(review --profile "$PROFILE" --format json,sarif,markdown,legacy --out-dir /out --stdout markdown -v
-                --revision "$HEAD_REF_RESOLVED" --repository "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY")
-          [ -n "$POLICY" ] && args+=(--policy "$POLICY")
-          [ -n "$MODEL" ] && args+=(--model "$MODEL")
-          [ -n "$SKILLS" ] && args+=(--skills "$SKILLS")
-          [ -n "$MIN_CONFIDENCE" ] && args+=(--min-confidence "$MIN_CONFIDENCE")
-          cmounts=()
-          if [ "$CLASSIFY" = "true" ]; then  # classifier stage: its only output is the file the review reads
-            cargs=(classify --profile "$PROFILE" -v)
-            [ -n "$SKILLS" ] && cargs+=(--skills "$SKILLS")
-            docker run --rm -i "${net[@]}" --read-only --cap-drop ALL --security-opt no-new-privileges:true \
-              --tmpfs /tmp -e ACR_MODEL_HOST=http://llm-runtime:11434 -e ACR_CACHE_DIR=/tmp/acr-cache \
-              ${LLM_MODEL:+-e LLM_MODEL="$LLM_MODEL"} "$IMAGE" "${cargs[@]}" \
-              < "$RUNNER_TEMP/acr.diff" > "$OUT/classification.json" 2>> "$OUT/review.log" \
-              || { echo "::error::classifier stage failed (exit $?)"; exit 2; }
-            cmounts=(-v "$PWD/$OUT/classification.json:/in/classification.json:ro")
-            args+=(--classification /in/classification.json)
-          fi
-          # Added to any instructions baked into the image (/etc/acr/instructions.d), not instead of them.
-          imounts=(); n=0
-          for f in $INSTRUCTIONS; do
-            [ -f "$f" ] || { echo "::error::instructions file not found: $f"; exit 2; }
-            target="/opt/acr-action/instructions/$n-$(basename "$f")"
-            imounts+=(-v "$PWD/$f:$target:ro"); args+=(--instructions "$target"); n=$((n + 1))
-          done
-          docker run --rm -i "${net[@]}" --read-only --cap-drop ALL --security-opt no-new-privileges:true \
-            --tmpfs /tmp -v "$PWD/$OUT:/out" -e ACR_MODEL_HOST=http://llm-runtime:11434 \
-            -e ACR_CACHE_DIR=/tmp/acr-cache \
-            -e ACR_RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
-            ${LLM_MODEL:+-e LLM_MODEL="$LLM_MODEL"} ${ACR_INSTRUCTIONS:+-e ACR_INSTRUCTIONS} "${imounts[@]}" "${cmounts[@]}" \
-            "$IMAGE" "${args[@]}" < "$RUNNER_TEMP/acr.diff" 2>> "$OUT/review.log"
-          code=$?
-        fi
-        cat "$OUT/review.log" >&2
-        read -r gate degraded < <(docker run --rm -i --entrypoint python "$IMAGE" -c \
-          'import json,sys; r=json.load(sys.stdin); print(r["gate"]["status"], str(r["run"]["degraded"]).lower())' \
-          < "$OUT/review.json" 2>/dev/null || echo "error true")
-        echo "exit_code=$code" >> "$GITHUB_OUTPUT"
-        echo "gate=$gate" >> "$GITHUB_OUTPUT"
-        echo "degraded=$degraded" >> "$GITHUB_OUTPUT"
-        [ -f "$OUT/review.md" ] && cat "$OUT/review.md" >> "$GITHUB_STEP_SUMMARY"
-        exit 0
+      run: '"$GITHUB_ACTION_PATH/acr-review.sh" review'
 
     - name: Keep the reports (linked from the review comment)
       if: always() && inputs.upload-artifact == 'true'
@@ -237,26 +146,18 @@ runs:
 
     - name: Comment on PR
       if: inputs.comment == 'true' && github.event.pull_request.number
-      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      shell: bash
       env:
-        REPORT: ${{ inputs.output-dir }}/review.md
-      with:
-        script: |
-          const fs = require('fs');
-          const marker = '<!-- acr-review -->';
-          const report = fs.existsSync(process.env.REPORT) ? fs.readFileSync(process.env.REPORT, 'utf8') : 'Review did not produce a report; see job logs.';
-          const body = `${marker}\n${report}`.slice(0, 65000);
-          const { owner, repo } = context.repo;
-          const issue_number = context.issue.number;
-          const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number });
-          const existing = comments.find(c => c.body && c.body.includes(marker));
-          if (existing) await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
-          else await github.rest.issues.createComment({ owner, repo, issue_number, body });
+        GH_TOKEN: ${{ github.token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        IMAGE: ${{ steps.image.outputs.image }}
+        OUT: ${{ inputs.output-dir }}
+      run: '"$GITHUB_ACTION_PATH/acr-review.sh" comment'
 
     - name: Stop model runtime
       if: always()
       shell: bash
-      run: docker rm -f llm-runtime >/dev/null 2>&1 || true
+      run: '"$GITHUB_ACTION_PATH/acr-review.sh" stop'
 
     - name: Require the model
       if: inputs.require-model == 'true' && steps.review.outputs.degraded != 'false'

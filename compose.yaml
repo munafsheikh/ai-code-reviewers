@@ -175,6 +175,23 @@ services:
       - ACR_IMAGE
       - ACR_MODEL_HOST
       - ACR_MIN_CONFIDENCE
+      # `pipeline` only: what the GitHub workflows pass, and the credentials --github / --publish need.
+      - GH_TOKEN
+      - GITHUB_ACTIONS
+      - GITHUB_API_URL
+      - GITHUB_EVENT_NAME
+      - GITHUB_REF
+      - GITHUB_REPOSITORY
+      - GITHUB_RUN_ID
+      - GITHUB_SERVER_URL
+      - PR_NUMBER
+      - DOCKERHUB_NAMESPACE
+      - DOCKERHUB_TOKEN
+      - DOCKERHUB_USERNAME
+      - COSIGN_PRIVATE_KEY
+      - COSIGN_PASSWORD
+      - ACTIONS_ID_TOKEN_REQUEST_TOKEN
+      - ACTIONS_ID_TOKEN_REQUEST_URL
 
 networks:
   backend:

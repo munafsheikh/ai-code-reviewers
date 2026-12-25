@@ -40,10 +40,8 @@ jobs:
           MAX_DISK: ${{ inputs.max_disk_mb || '30000' }}
           BASE: origin/${{ github.base_ref || 'main' }}
         run: |
-          mkdir -p out && git diff --name-only "$BASE...HEAD" -- models/registry > out/changed.txt
-          models=$(docker compose run --rm -T dev py infrastructure/scripts/model_matrix.py plan --select "$SELECT" --max-disk-mb "$MAX_DISK" --changed-files out/changed.txt)
-          echo "models=$models" >> "$GITHUB_OUTPUT"
-          echo "$models"
+          docker compose run --rm -T dev pipeline model-matrix.plan --select "$SELECT" --max-disk-mb "$MAX_DISK" --base "$BASE"
+          cat out/pipeline/outputs.env >> "$GITHUB_OUTPUT"
 
   evaluate:
     needs: plan
@@ -55,13 +53,9 @@ jobs:
       matrix:
         model: ${{ fromJson(needs.plan.outputs.models) }}
     env:
-      ID: ${{ matrix.model.id }}
-      REF: ${{ matrix.model.ref }}
-      RUNTIME: ollama/ollama:0.40.11@sha256:dea72d1e22270fe095b68fdf756d2b489d615643c5a2eaebbc5f569181e322d8
-      DISK_MB: ${{ matrix.model.disk_mb }}
-      RAM_MB: ${{ matrix.model.min_ram_mb }}
+      MODEL: ${{ toJson(matrix.model) }}
     steps:
-      - name: Free disk (models over 6 GB)
+      - name: "Runner: free disk (models over 6 GB)"
         if: matrix.model.disk_mb > 6000
         run: |
           df -h /
@@ -73,88 +67,22 @@ jobs:
           docker image prune -af >/dev/null &
           wait
           df -h /
-          free_mb=$(df -m --output=avail / | tail -1)
-          need_mb=$((DISK_MB + 8000))   # weights, reviewer image, outputs
-          echo "free ${free_mb} MB, need ${need_mb} MB"
-          [ "$free_mb" -ge "$need_mb" ] || { echo "::error::not enough disk for $ID after freeing (${free_mb} < ${need_mb} MB)"; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Reviewer image and runtime
-        run: |
-          docker compose run --rm -T dev build --image acr-reviewer:matrix
-          docker network create acr-net
-          docker run -d --name llm-runtime --network acr-net "$RUNTIME" >/dev/null
-          for i in $(seq 1 30); do docker exec llm-runtime ollama list >/dev/null 2>&1 && break; sleep 2; done
-      - name: Pull (verifies the tag exists)
-        id: pull
-        continue-on-error: true
-        run: |
-          for attempt in 1 2 3; do docker exec llm-runtime ollama pull "$REF" && exit 0; sleep $((attempt * 10)); done
-          exit 1
-      - name: Memory (adds swap when the model needs more RAM than the runner has)
-        id: ram
-        if: steps.pull.outcome == 'success'
+      - name: "Runner: add swap when the model needs more RAM than the runner has"
+        env:
+          RAM_MB: ${{ matrix.model.min_ram_mb }}
         run: |
           have=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
           [ "$have" -ge "$RAM_MB" ] && exit 0
           # The runner's temp disk (/mnt) holds the swap file, so it does not compete with the model on /.
           swap_mb=$(( RAM_MB - have + 4096 ))
           free_mnt=$(df -m --output=avail /mnt | tail -1)
-          if [ "$free_mnt" -lt $(( swap_mb + 2048 )) ]; then
-            echo "skip=needs ${RAM_MB} MB RAM, runner has ${have} and /mnt too small for ${swap_mb} MB swap" >> "$GITHUB_OUTPUT"
-            echo "::notice::$ID not benchmarked: not enough RAM or swap space (pulled and pinned only)"
-            exit 0
-          fi
+          [ "$free_mnt" -ge $(( swap_mb + 2048 )) ] || { echo "::notice::/mnt too small for ${swap_mb} MB swap: pulled and pinned only"; exit 0; }
           sudo swapoff -a || true
           sudo fallocate -l "${swap_mb}M" /mnt/acr-swap && sudo chmod 600 /mnt/acr-swap
           sudo mkswap /mnt/acr-swap >/dev/null && sudo swapon /mnt/acr-swap
           free -m
-          echo "swap_mb=$swap_mb" >> "$GITHUB_OUTPUT"
-          echo "::notice::$ID runs with ${swap_mb} MB swap (needs ${RAM_MB} MB, runner has ${have}): latency is not representative"
-      - name: Load the model before timing (a cold load on CPU can outlast one review call)
-        if: steps.pull.outcome == 'success' && steps.ram.outputs.skip == ''
-        timeout-minutes: 20
-        run: |
-          t0=$(date +%s)
-          docker exec llm-runtime ollama run "$REF" "Reply with OK." >/dev/null
-          echo "::notice::$ID loaded in $(( $(date +%s) - t0 )) s"
-      - name: Benchmark through the model
-        if: steps.pull.outcome == 'success' && steps.ram.outputs.skip == ''
-        run: |
-          mkdir -p "out/matrix/$ID" && chmod 0777 "out/matrix/$ID"
-          docker run --rm --network acr-net -v "$PWD/benchmarks:/opt/acr/benchmarks:ro" -v "$PWD/out/matrix/$ID:/out" \
-            -e ACR_MODEL_HOST=http://llm-runtime:11434 -e ACR_SMALL_MODEL="$ID" -e ACR_MEMORY_BUDGET_MB=65536 \
-            acr-reviewer:matrix bench --profile balanced --policy evaluation --out /out/bench.json
-      - name: Record result
-        if: always()
-        env:
-          PULLED: ${{ steps.pull.outcome == 'success' }}
-          SKIPPED: ${{ steps.ram.outputs.skip }}
-          SWAP_MB: ${{ steps.ram.outputs.swap_mb }}
-        run: |
-          mkdir -p "out/matrix/$ID" && chmod 0777 "out/matrix/$ID"
-          # Full digest from the runtime API (`ollama list` shows only 12 characters).
-          docker run --rm --network acr-net --entrypoint python -e REF="$REF" -e PULLED="$PULLED" -e SKIPPED="$SKIPPED" -e SWAP_MB="$SWAP_MB" -e ID="$ID" \
-            -v "$PWD/out/matrix/$ID:/out" acr-reviewer:matrix -c '
-          import json, os, urllib.request
-          try:
-              tags = json.load(urllib.request.urlopen("http://llm-runtime:11434/api/tags", timeout=30))["models"]
-          except Exception:
-              tags = []
-          ref = os.environ["REF"]
-          digest = next((m["digest"] for m in tags if m["name"] in (ref, ref + ":latest")), "")
-          try:
-              bench = json.load(open("/out/bench.json"))
-          except OSError:
-              bench = None
-          r = {"id": os.environ["ID"], "ref": ref, "pulled": os.environ["PULLED"] == "true", "digest": digest, "bench": bench}
-          if os.environ["SKIPPED"]:
-              r["bench_skipped"] = os.environ["SKIPPED"]
-          if os.environ["SWAP_MB"]:
-              r["swap_mb"] = int(os.environ["SWAP_MB"])
-          json.dump(r, open("/out/result.json", "w"))
-          print(json.dumps({k: v for k, v in r.items() if k != "bench"}))
-          ' 
-          docker rm -f llm-runtime >/dev/null 2>&1 || true
+      - run: docker compose run --rm -T dev pipeline model-matrix.evaluate --matrix-model "$MODEL"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: {name: "matrix-${{ matrix.model.id }}", path: "out/matrix/${{ matrix.model.id }}", retention-days: 90}
@@ -167,19 +95,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: {pattern: "matrix-*", path: out/matrix}
-      - name: Comparison table (fails if a tag could not be pulled or a model failed every case)
-        run: |
-          set -o pipefail  # without it tee's status hides a failed model
-          docker compose run --rm -T dev py infrastructure/scripts/model_matrix.py report out/matrix | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Pin digests into the manifests
-        if: always()
-        run: |
-          rc=0
-          docker compose run --rm -T dev py infrastructure/scripts/model_matrix.py pin out/matrix || rc=$?
-          # Publish the pins that succeeded even when one model failed; the step still fails with pin's status.
-          { echo '### Pinned digests'; echo '```diff'; git diff -- models/registry; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          mkdir -p out/pinned && cp models/registry/*.toml out/pinned/
-          exit "$rc"
+      - run: docker compose run --rm -T dev pipeline model-matrix.report
+      - if: always()
+        run: cat out/matrix/report.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: {name: pinned-manifests, path: out/pinned, retention-days: 90}

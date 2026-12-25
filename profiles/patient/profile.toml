@@ -1,0 +1,8 @@
+# `balanced` for machines slower than a GitHub runner: only the waiting times differ.
+extends = "balanced"
+id = "patient"
+description = "balanced with longer time limits, for slow CPUs (the local pipeline uses it); same model, skills and policy."
+
+[budget]
+call_timeout_s = 600
+review_timeout_s = 3600

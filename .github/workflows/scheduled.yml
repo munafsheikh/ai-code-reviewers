@@ -40,14 +40,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: docker compose run --rm -T dev validate
-      - name: Quick regression
-        run: docker compose run --rm -T dev test-fast
-      - run: docker compose run --rm -T dev docs-check
-      - name: Dependency and secret checks
-        run: |
-          infrastructure/scripts/security-scan.sh - deps
-          infrastructure/scripts/security-scan.sh - secrets
+      - run: docker compose run --rm -T dev pipeline scheduled.daily
 
   weekly:
     needs: plan
@@ -56,12 +49,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Benchmark stability (repeat 3) and comparison artifact
-        run: docker compose run --rm -T dev bench-gate --repeat 3
-      - name: Resilience tests (retry, circuit breaker, cache corruption, runtime loss, deadline)
-        run: docker compose run --rm -T dev test-resilience
-      - name: Compose resilience (watchdog restart + circuit open, deploy rollback)
-        run: docker compose run --rm -T dev resilience
+      - run: docker compose run --rm -T dev pipeline scheduled.weekly
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with: {name: weekly, path: out/, retention-days: 90}
@@ -79,34 +67,21 @@ jobs:
     permissions:
       contents: read
       issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Improvement proposal
-        run: docker compose run --rm -T dev evolve && cp out/proposal.md proposal.md
-      - name: Open or update the proposal issue
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          script: |
-            const body = require('fs').readFileSync('proposal.md', 'utf8');
-            const title = `Monthly improvement proposal ${new Date().toISOString().slice(0, 7)}`;
-            const open = await github.rest.issues.listForRepo({ ...context.repo, labels: 'evolution', state: 'open' });
-            const existing = open.data.find(i => i.title === title);
-            if (existing) await github.rest.issues.update({ ...context.repo, issue_number: existing.number, body });
-            else await github.rest.issues.create({ ...context.repo, title, body, labels: ['evolution', 'automated'] });
+      - run: docker compose run --rm -T dev pipeline scheduled.monthly --github
 
   report-failure:
     needs: [daily, weekly, monthly]
     if: failure()
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
-        with:
-          script: |
-            const url = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
-            const title = `Scheduled automation failed (${new Date().toISOString().slice(0, 10)})`;
-            const dup = (await github.rest.issues.listForRepo({ ...context.repo, labels: 'automated', state: 'open' })).data
-              .find(i => i.title === title);
-            if (!dup) await github.rest.issues.create({ ...context.repo, title, labels: ['automated', 'bug'],
-              body: `Run: ${url}\n\nReproduce locally: \`docker compose run --rm dev ci\` (daily), \`docker compose run --rm dev e2e\` and \`... dev resilience\` (weekly).\nArtifacts attached to the run contain diagnostics.` });
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker compose run --rm -T dev pipeline scheduled.report-failure --github
