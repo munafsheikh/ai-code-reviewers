@@ -678,6 +678,16 @@ def signing(a) -> tuple[list[str], list[str]]:
     return ["--key", str(keys / "cosign.key"), *offline], ["--key", str(keys / "cosign.pub"), "--insecure-ignore-tlog=true"]
 
 
+def verify_signature(ref: str, verify: list[str], out: Path, waits: tuple[int, ...] = (2, 5, 10, 20, 30)) -> None:
+    """Docker Hub can take a few seconds to serve a signature it just accepted, so retry; the last attempt must pass."""
+    for wait in waits:
+        if sh("cosign", "verify", *verify, ref, out=out, ok=()) == 0:
+            return
+        print(f"signature not verified yet, trying again in {wait} s", flush=True)
+        time.sleep(wait)
+    sh("cosign", "verify", *verify, ref, out=out)
+
+
 def buildx_push(a, target: str, repo: str, tags: list[str], args: dict[str, str], tree: Path = ROOT) -> str:
     """Build for every platform, push with provenance and SBOM, sign, verify; returns the digest."""
     if a.publish:
@@ -699,7 +709,7 @@ def buildx_push(a, target: str, repo: str, tags: list[str], args: dict[str, str]
     need(re.fullmatch(r"sha256:[0-9a-f]{64}", digest), f"no digest for {target}")
     sign, verify = signing(a)
     sh("cosign", "sign", "--yes", *sign, f"{repo}@{digest}")
-    sh("cosign", "verify", *verify, f"{repo}@{digest}", out=WORK / f"verify-{target}.json")
+    verify_signature(f"{repo}@{digest}", verify, WORK / f"verify-{target}.json")
     print(f"published {repo}@{digest} ({', '.join(tags)})")
     return digest
 
