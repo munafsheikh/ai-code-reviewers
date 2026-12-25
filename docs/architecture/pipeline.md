@@ -3,7 +3,7 @@
 Every change takes the same path. First it is checked and reviewed. Then, on `main`, it is
 released automatically.
 
-Each step runs in a container, so you can [run the same steps locally](#run-the-whole-pipeline-locally).
+Each step runs in a container, so you can [run the whole pipeline locally](#run-the-whole-pipeline-locally).
 
 **1. Check:** for every pull request and every push to `main`.
 
