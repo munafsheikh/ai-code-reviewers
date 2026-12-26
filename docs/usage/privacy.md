@@ -12,8 +12,8 @@ docker compose run --rm dev build             # reviewer image
 docker compose run --rm dev runtime           # runtime with the model baked in (downloads once, here)
 docker compose run --rm dev prove-offline
 # or the published images:
-docker compose run --rm dev prove-offline --image munafsheikh/ai-code-reviewers:0.14.0 \
-  --runtime-image munafsheikh/ai-code-reviewers-runtime:0.14.0
+docker compose run --rm dev prove-offline --image munafsheikh/ai-code-reviewers:0.15.0 \
+  --runtime-image munafsheikh/ai-code-reviewers-runtime:0.15.0
 ```
 
 [This script](https://github.com/munafsheikh/ai-code-reviewers/blob/main/infrastructure/scripts/prove-offline.sh)
@@ -62,7 +62,7 @@ There are several layers. If one fails, the others still hold.
 This is the strongest form. The container can only talk to itself.
 
 ```bash
-git diff main... | docker run --rm -i --read-only --network none munafsheikh/ai-code-reviewers:0.14.0 review --profile offline
+git diff main... | docker run --rm -i --read-only --network none munafsheikh/ai-code-reviewers:0.15.0 review --profile offline
 ```
 
 ### With the model, on an isolated network

@@ -4,6 +4,8 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-26
+
 ### Added
 - MCP server, in a layer of its own (`mcp_server/`, image `ai-code-reviewers-mcp`): AI agents can call `review_diff`, `classify_diff`, `list_agents` and `list_skills` over stdin/stdout, with no port and no network. It uses the official SDK, pinned with hashes, in that image only. Tool files in `mcp.d` add more tools.
 - Review agents (`agents/`, `acr.agent/v1`): `acr review --agent ID` (or `$ACR_AGENT`) picks skills and gives the model guidance. The first three are `security-reviewer`, `code-reviewer` and `docs-reviewer`; `acr agents` lists them. Results record `run.agent`.

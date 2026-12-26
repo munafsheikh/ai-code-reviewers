@@ -14,7 +14,7 @@ Add this to your client's MCP configuration. The file differs between clients:
     "code-reviewer": {
       "command": "docker",
       "args": ["run", "--rm", "-i", "--read-only", "--network", "none",
-               "munafsheikh/ai-code-reviewers-mcp:0.14.0"]
+               "munafsheikh/ai-code-reviewers-mcp:0.15.0"]
     }
   }
 }
@@ -47,14 +47,14 @@ docker run --rm -i --read-only --network none \
   -v "$PWD/skills.d:/etc/acr/skills.d:ro" \
   -v "$PWD/agents.d:/etc/acr/agents.d:ro" \
   -v "$PWD/mcp.d:/etc/acr/mcp.d:ro" \
-  munafsheikh/ai-code-reviewers-mcp:0.14.0
+  munafsheikh/ai-code-reviewers-mcp:0.15.0
 ```
 
 To share one setup, build it into an image. This is the same Dockerfile as for
 [your own reviewer](customize.md#your-own-image), on the MCP image:
 
 ```bash
-docker build --build-arg REVIEWER_IMAGE=munafsheikh/ai-code-reviewers-mcp:0.14.0 \
+docker build --build-arg REVIEWER_IMAGE=munafsheikh/ai-code-reviewers-mcp:0.15.0 \
   -t my-org/code-reviewer-mcp examples/custom-image
 ```
 
@@ -96,7 +96,7 @@ network and choose a profile:
 ```bash
 docker run --rm -i --read-only --network acr \
   -e ACR_PROFILE=balanced -e ACR_MODEL_HOST=http://llm-runtime:11434 \
-  munafsheikh/ai-code-reviewers-mcp:0.14.0
+  munafsheikh/ai-code-reviewers-mcp:0.15.0
 ```
 
 The operator sets the profile and the policy. The agent cannot change them. On a CPU a model review
