@@ -74,6 +74,8 @@ flowchart TB
 | Concept | Where | Reference |
 |---|---|---|
 | Skills (rules + prompts): code categories, `documentation`, `refinement` | `skills/` | [catalog](docs/generated/skills.md) · [categories & coverage](docs/development/extending.md#categories-and-coverage) |
+| Agents: a reviewer with one job, made of skills and guidance | `agents/` | [catalog](docs/generated/agents.md) · [add your own](docs/usage/customize.md#your-own-agents) |
+| MCP server: reviews as tools for AI agents, a layer of its own | `mcp_server/` | [use it from an agent](docs/usage/mcp.md) |
 | Models: 18 manifests, 11 families, no weights | `models/registry/` | [catalog](docs/generated/models.md) · [selection guide](docs/operations/model-selection.md) |
 | Profiles `fast · balanced · deep · laptop · patient · gpu · offline · legacy` | `profiles/` | [profiles & policies](docs/generated/profiles.md) |
 | Policies (gate, model trust, baseline) | `policies/` | [profiles & policies](docs/generated/profiles.md) |
@@ -96,9 +98,9 @@ Details and manual checks: [prove your code stays local](docs/usage/privacy.md).
 
 ## Customize
 
-Team instructions for the model (`/etc/acr/instructions.d/*.md`, `--instructions FILE`,
-`$ACR_INSTRUCTIONS`), your own deterministic rules (`/etc/acr/skills.d`), baked into an image
-`FROM munafsheikh/ai-code-reviewers` or mapped in with Compose:
+Team instructions for the model, your own deterministic rules (`skills.d`) and your own reviewers
+(`agents.d`). Bake them into an image under `/usr/local/share/acr`, mount them under `/etc/acr`, or both:
+they add to the built-in ones and never replace them.
 [customize reviews](docs/usage/customize.md), with ready examples in
 [`examples/custom-image`](examples/custom-image) and [`examples/compose`](examples/compose/compose.yaml).
 
@@ -143,11 +145,12 @@ SBOM + provenance) by the [`Images`](.github/workflows/images.yml) workflow: `ed
 | `munafsheikh/ai-code-reviewers` | `reviewer` | application; pip removed |
 | `munafsheikh/ai-code-reviewers-classifier` | `classifier` | the application with `acr classify` as its entrypoint: the classifier stage |
 | `munafsheikh/ai-code-reviewers-change-classifiers` | `change-classifiers` | the application with `acr labels run` as its entrypoint: the change classifier suite |
+| `munafsheikh/ai-code-reviewers-mcp` | `mcp` | the application with an MCP server for AI agents, and the official MCP SDK |
 | `munafsheikh/ai-code-reviewers-toolbox` | `toolbox` | git + pinned dev tooling |
 | `munafsheikh/ai-code-reviewers-fake-runtime` | `fake-runtime` | deterministic model runtime for e2e |
 | `munafsheikh/ai-code-reviewers-runtime` | `runtime` | Ollama (CPU) with `qwen2.5-coder:1.5b` baked in; not layered on base. `runtime-gpu`: full Ollama image (build it yourself) |
 
-`docker compose run --rm dev images` builds `base`, `reviewer`, `classifier`, `change-classifiers`, `toolbox` and `fake-runtime` locally;
+`docker compose run --rm dev images` builds `base`, `reviewer`, `classifier`, `change-classifiers`, `mcp`, `toolbox` and `fake-runtime` locally;
 `docker compose run --rm dev runtime --models "..."` builds a runtime with the models you choose (the one build step that downloads weights). Publishing needs `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN`
 secrets (optional `DOCKERHUB_NAMESPACE` variable).
 

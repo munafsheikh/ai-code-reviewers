@@ -67,6 +67,7 @@ IMAGES = {
     "reviewer": ("ai-code-reviewers", True),
     "classifier": ("ai-code-reviewers-classifier", True),
     "change-classifiers": ("ai-code-reviewers-change-classifiers", True),
+    "mcp": ("ai-code-reviewers-mcp", True),
     "toolbox": ("ai-code-reviewers-toolbox", False),
     "fake-runtime": ("ai-code-reviewers-fake-runtime", False),
     "runtime": ("ai-code-reviewers-runtime", False),
@@ -247,7 +248,7 @@ def ci_python_compat(a):
     )
 
 
-@job("ci.container", "image runs hardened, README claims, Compose end-to-end, deploy with rollback rehearsal", lock="compose")
+@job("ci.container", "image runs hardened, README claims, Compose and MCP end-to-end, deploy with rollback rehearsal", lock="compose")
 def ci_container(a):
     dev("build", "--image", "acr-reviewer:ci")
     diff = (ROOT / "examples/sample-repo/change.patch").read_bytes()
@@ -255,6 +256,7 @@ def ci_container(a):
     sh(*hard, "review", "--profile", "offline", "--format", "legacy", stdin=diff, ok=(1,))
     dev("verify-claims", "--image", "acr-reviewer:ci")
     dev("e2e")
+    dev("mcp-e2e")
     env = {"ACR_STATE_DIR": "out/pipeline/deploy-rehearsal"}
     shutil.rmtree(ROOT / env["ACR_STATE_DIR"], ignore_errors=True)
     try:
@@ -345,6 +347,8 @@ def security_osv(a):
 def security_level2(a):
     dev("build", "--image", "acr-reviewer:pr")
     scan("acr-reviewer:pr", "image")
+    sh("docker", "build", "-q", "-f", DOCKERFILE, "--target", "mcp", "-t", "acr-mcp:pr", ".")  # has third-party packages
+    scan("acr-mcp:pr", "image")
     sec = ROOT / "out/security"
     scan("acr-reviewer:pr", "sbom")
     shutil.move(sec / "sbom.cdx.json", sec / "sbom-pr.cdx.json")

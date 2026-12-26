@@ -37,6 +37,8 @@ flowchart TB
 |---|---|---|
 | Models | `models/registry/*.toml` | `acr.model/v1`: source, license, digest, context size and resources |
 | Skills | `skills/**/skill.toml` (+ `prompt.md`) | `acr.skill/v1`: rules with test examples, and an optional model prompt |
+| Agents | `agents/*/agent.toml` (+ `prompt.md`) | `acr.agent/v1`: which skills to run and guidance for the model; no rules or code |
+| MCP server | `mcp_server/` (image `ai-code-reviewers-mcp`) | MCP over stdin/stdout. Tools reach the application only through `mcp_server/engine.py` |
 | Wrappers | `wrappers/*/wrapper.toml` (+ `adapter.py`) | `acr.wrapper/v1`: `health()`, `generate()` and declared permissions, which are checked against the code |
 | Profiles | `profiles/*/profile.toml` | Which model to use, limits, retries and cache |
 | Policies | `policies/review/*.toml` | What blocks, which models are trusted, and what happens when the model is down |
@@ -85,6 +87,8 @@ Exit codes: `0` pass or warn, `1` blocked, `2` could not review.
 | Decision | Why |
 |---|---|
 | The runtime uses only the Python standard library | No third-party packages means fewer supply-chain risks. The image is about 178 MB, with pip removed. |
+| The MCP server is a separate image layer | It needs the official SDK, which brings third-party packages. Only that image has them, pinned with hashes. The application never imports it, and a test checks this. |
+| Images and mounts use separate folders | Mounting over a folder hides it. With `/usr/local/share/acr` for images and `/etc/acr` for mounts, both are read. A taken id is ignored, so a drop-in cannot quietly replace a built-in rule. |
 | Rules and models, never models alone | Rules always give the same answer, and text in a change cannot persuade them. Models add ideas on top. |
 | Analyzers answer questions about code structure, not models | A pattern finds candidates, then an analyzer (`orchestrator/engine/analyzers.py`) confirms or rejects each one. In the [tiny-verify experiment](../../benchmarks/experiments/tiny-verify/README.md), analyzers scored F1 1.0 on these cases. Models of 135M–1.5B scored 0.0–0.68. |
 | Model findings are always `hypothesis` | A model can be wrong. Only high-confidence rule matches are `verified`. |

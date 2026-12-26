@@ -69,6 +69,22 @@ def skills_md() -> str:
     return "\n".join(out) + "\n"
 
 
+def agents_md() -> str:
+    from orchestrator import agents
+
+    out = [
+        "# Agent catalog",
+        "",
+        "Run one with `acr review --agent <id>`. How to add your own: [customize reviews](../usage/customize.md#your-own-agents).",
+        "",
+        "| Agent | Version | Skills | Use it for |",
+        "|---|---|---|---|",
+    ]
+    for a in agents.load().values():
+        out.append(f"| `{a.id}` | {a.version} | {', '.join(f'`{s}`' for s in a.skills)} | {a.description} |")
+    return "\n".join(out) + "\n"
+
+
 def rules_md() -> str:
     """One section per skill and rule with a stable HTML anchor; review comments link here."""
     from orchestrator.engine.links import rule_anchor, skill_anchor
@@ -235,6 +251,7 @@ GENERATORS = {
     "rules.md": rules_md,
     "cli.md": cli_md,
     "skills.md": skills_md,
+    "agents.md": agents_md,
     "classifiers.md": classifiers_md,
     "models.md": models_md,
     "profiles.md": profiles_md,

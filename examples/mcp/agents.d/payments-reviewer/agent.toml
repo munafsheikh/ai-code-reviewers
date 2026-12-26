@@ -1,0 +1,6 @@
+id = "payments-reviewer"
+version = "1.0.0"
+interface = "acr.agent/v1"
+description = "Reviews changes to payment code: security, and the team's own rules."
+skills = ["security.*", "team.*"]
+prompt = "prompt.md"

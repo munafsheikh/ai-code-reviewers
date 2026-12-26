@@ -1,0 +1,19 @@
+id = "team.logging"
+version = "1.0.0"
+interface = "acr.skill/v1"
+category = "code-quality"
+description = "Team rule: log through the logger, never with print."
+languages = ["python"]
+file_globs = ["*.py"]
+tier = "none"
+
+[[rules]]
+id = "LOG-001"
+title = "print used instead of the logger"
+severity = "minor"
+confidence = "medium"
+pattern = '''^\s*print\s*\('''
+explanation = "Output from print has no level or context, so it cannot be filtered or searched."
+remediation = "Use the module's logger."
+examples.match = ["print('done')"]
+examples.no_match = ["log.info('done')", "blueprint(x)"]

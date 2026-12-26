@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-from orchestrator import __version__
+from orchestrator import __version__, agents
 from orchestrator import config as cfg
 from orchestrator.contracts import RESULT_SCHEMA, SEVERITIES, AdapterError, Finding, GenerationRequest, ModelAdapter, severity_rank
 from orchestrator.engine import artifact, confidence, coverage, gate, instructions, links, parse, prompt
@@ -257,6 +257,7 @@ def run_review(
     team_instructions: instructions.Instructions | None = None,
     min_confidence: str | None = None,
     classification: Classification | None = None,
+    agent: agents.Agent | None = None,
 ) -> dict[str, Any]:
     root = root or cfg.home()
     audit = audit or Audit()
@@ -265,11 +266,13 @@ def run_review(
     profile = cfg.env_overrides(cfg.load_profile(profile_name, root))
     policy = cfg.load_policy(policy_name or profile.get("policy", "default"), root)
     ctx = ReviewContext(profile, policy, audit, root)
-    ctx.instructions = team_instructions if team_instructions is not None else instructions.load()
+    if team_instructions is None:
+        team_instructions = instructions.load(agent=agent.guidance() if agent else None)
+    ctx.instructions = team_instructions
     if classification is not None:
         ctx.classification = classification
     all_skills = cfg.load_skills(root)
-    skills = cfg.select_skills(profile.get("skills", ["*"]), all_skills)
+    skills = cfg.select_skills(profile.get("skills", ["*"]), all_skills) if agent is None else agents.select_skills(agent, all_skills)
     models = cfg.load_models(root)
     files = diffmod.parse(diff_text)
     max_files = int(profile.get("budget", {}).get("max_files", 200))
@@ -333,6 +336,7 @@ def run_review(
             "started_at": started.isoformat(timespec="seconds"),
             "duration_ms": int((time.monotonic() - t0) * 1000),
             "profile": profile.get("id", profile_name),
+            "agent": {"id": agent.id, "version": agent.version} if agent else None,
             "policy": {"id": policy.get("id", "default"), "version": policy.get("version", "0")},
             "revision": revision,
             "repository": repository,

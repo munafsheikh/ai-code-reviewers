@@ -1,0 +1,6 @@
+id = "docs-reviewer"
+version = "1.0.0"
+interface = "acr.agent/v1"
+description = "Checks documentation and tickets: clear wording, broken promises and missing updates."
+skills = ["documentation.*", "refinement.*"]
+prompt = "prompt.md"

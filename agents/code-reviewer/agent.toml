@@ -1,0 +1,6 @@
+id = "code-reviewer"
+version = "1.0.0"
+interface = "acr.agent/v1"
+description = "Looks for bugs, missing error handling, weak tests and design problems."
+skills = ["code-quality.*", "maintainability.*", "testing.*", "architecture.*", "performance.*", "lang.*"]
+prompt = "prompt.md"

@@ -4,7 +4,15 @@
 #   base          python slim + non-root `acr` user + common env/labels
 #   ├─ fake-runtime  deterministic Ollama stand-in for end-to-end tests
 #   ├─ toolbox       + git, Docker CLI + pinned dev tooling: runs every task (docker compose run --rm dev <task>)
-#   └─ reviewer      + application, pip stripped (default target; stdlib-only, read-only friendly)
+#   └─ app           + application, pip stripped (stdlib-only, read-only friendly); then skills/ and
+#      │               agents/ as layers of their own, so changing them does not rebuild the engine
+#      ├─ classifier, change-classifiers   the same files, another entrypoint
+#      ├─ mcp         + MCP SDK and mcp_server/: the only stage with third-party packages at run time
+#      └─ reviewer    default target
+#
+# Derived images add skills.d, agents.d, instructions.d, classifiers.d and mcp.d under
+# /usr/local/share/acr (COPY merges with what is there). Operators mount theirs under /etc/acr.
+# Two roots, so a mount never hides what an image brought.
 #
 #   runtime       CPU model runtime: Ollama binary + CPU backends + the review model(s), baked in
 #                 at build time. Running it downloads nothing, so it can sit on a network with no
@@ -70,6 +78,7 @@ USER root
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_CACHE_DIR=1 \
     HOME=/tmp RUFF_CACHE_DIR=/tmp/.ruff_cache
 COPY requirements-dev.txt /tmp/requirements-dev.txt
+COPY mcp_server/requirements.txt /tmp/requirements-mcp.txt
 # git (tests) and curl (smoke checks); the distro snapshot is fixed by the digest-pinned base image.
 # safe.directory '*': the repository is mounted at the host's own path, which varies.
 # Optional corporate CA for TLS-intercepting proxies: `--secret id=ca,src=/path/ca.crt`
@@ -81,6 +90,7 @@ RUN --mount=type=secret,id=ca,required=false \
  && apt-get install -y -q --no-install-recommends git curl \
  && rm -rf /var/lib/apt/lists/* \
  && pip install -q -r /tmp/requirements-dev.txt \
+ && pip install -q -r /tmp/requirements-mcp.txt \
  && git config --system --add safe.directory '*'
 COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
 COPY --from=docker-compose /docker-compose /usr/local/lib/docker/cli-plugins/docker-compose
@@ -216,14 +226,16 @@ WORKDIR /opt/acr
 COPY --chown=root:root pyproject.toml README.md LICENSE ./
 COPY --chown=root:root orchestrator/ orchestrator/
 COPY --chown=root:root wrappers/ wrappers/
-COPY --chown=root:root skills/ skills/
 COPY --chown=root:root classifiers/ classifiers/
 COPY --chown=root:root models/registry/ models/registry/
 COPY --chown=root:root profiles/ profiles/
 COPY --chown=root:root policies/ policies/
 RUN python -m compileall -q orchestrator wrappers \
- && printf '#!/bin/sh\nexec python -m orchestrator "$@"\n' > /usr/local/bin/acr && chmod 0755 /usr/local/bin/acr \
- && acr validate --skip structure,fixtures
+ && printf '#!/bin/sh\nexec python -m orchestrator "$@"\n' > /usr/local/bin/acr && chmod 0755 /usr/local/bin/acr
+# Content layers, last: they change more often than the engine.
+COPY --chown=root:root skills/ skills/
+COPY --chown=root:root agents/ agents/
+RUN acr validate --skip structure,fixtures
 
 USER 10001:10001
 WORKDIR /work
@@ -247,6 +259,28 @@ LABEL org.opencontainers.image.title="ai-code-reviewers-change-classifiers" \
       org.opencontainers.image.description="Labels a change: docs, tickets, database, tests and coverage"
 ENTRYPOINT ["python", "-m", "orchestrator", "labels", "run"]
 CMD ["--diff", "-"]
+
+# ---------------------------------------------------------------------------------------
+# MCP server: a layer on top of the application, with the official SDK. The SDK is installed in a
+# throwaway stage (the application layer has no pip) and nothing in `app` depends on it.
+FROM ${PYTHON_IMAGE} AS mcp-sdk
+COPY mcp_server/requirements.txt /tmp/requirements.txt
+RUN --mount=type=secret,id=ca,required=false \
+    if [ -f /run/secrets/ca ]; then export PIP_CERT=/run/secrets/ca; fi \
+ && pip install -q --no-cache-dir --require-hashes --only-binary :all: --target /opt/mcp/lib -r /tmp/requirements.txt \
+ && rm -rf /opt/mcp/lib/bin
+
+FROM app AS mcp
+LABEL org.opencontainers.image.title="ai-code-reviewers-mcp" \
+      org.opencontainers.image.description="MCP server: code review as tools for AI agents, over stdin/stdout"
+# Rules only by default, so it runs with `--network none`; set ACR_PROFILE to use a model.
+ENV PYTHONPATH=/opt/acr:/opt/mcp:/opt/mcp/lib \
+    ACR_PROFILE=offline
+COPY --from=mcp-sdk --chown=root:root /opt/mcp/lib /opt/mcp/lib
+COPY --chown=root:root mcp_server/ /opt/mcp/mcp_server/
+RUN ["python", "-m", "mcp_server", "--check"]
+ENTRYPOINT ["python", "-m", "mcp_server"]
+CMD []
 
 # ---------------------------------------------------------------------------------------
 # Reviewer: `acr`, the default target (kept last: a build without --target gets it).

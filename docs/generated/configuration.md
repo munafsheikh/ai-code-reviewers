@@ -11,13 +11,16 @@
 | `ACR_SMALL_MODEL` | `(from profile)` | Small-tier model (registry id or runtime ref). |
 | `ACR_LARGE_MODEL` | `(from profile)` | Large-tier model. |
 | `ACR_CLASSIFIER_MODEL` | `(from profile)` | Classifier model for `acr classify` (default: the profile's `[classifier] model`, else its small model). |
-| `ACR_CLASSIFIERS_DIRS` | `(none)` | Extra classifier directories (os.pathsep list), searched after the built-ins and before /etc/acr/classifiers.d; a later manifest with the same id wins. |
+| `ACR_CLASSIFIERS_DIRS` | `(none)` | Extra classifier directories (os.pathsep list), searched after the built-ins and the image's, before /etc/acr/classifiers.d; a later manifest with the same id wins. |
 | `ACR_MEMORY_BUDGET_MB` | `(from profile)` | Override the profile's model memory budget (router refuses models that need more). |
 | `ACR_WRAPPER` | `(from profile)` | Wrapper id: ollama, llama-cpp, cli, example-echo. |
 | `ACR_MIN_CONFIDENCE` | `(from policy; low)` | Report and gate only findings at or above this confidence (low, medium, high). `--min-confidence` overrides it; it overrides the policy's `[gate] min_confidence`. |
 | `ACR_SKILLS` | `(from profile)` | Comma list of skill ids or globs to run instead of the profile's, e.g. `security.*`. |
-| `ACR_SKILLS_DIRS` | `` | Extra skill directories (os.pathsep list), loaded after the built-in skills; `/etc/acr/skills.d` is always included if present. |
-| `ACR_INSTRUCTIONS_DIR` | `/etc/acr/instructions.d` | Team review instructions: every `*.md` / `*.txt` file here is added to the model prompt (README files ignored). |
+| `ACR_SKILLS_DIRS` | `` | Extra skill directories (os.pathsep list), added to the built-in skills, the image's `/usr/local/share/acr/skills.d` and the mounted `/etc/acr/skills.d`. |
+| `ACR_AGENT` | `` | Review agent for `acr review` when `--agent` is not given (see `acr agents`). |
+| `ACR_AGENTS_DIRS` | `` | Extra agent directories (os.pathsep list), added like `ACR_SKILLS_DIRS`. |
+| `ACR_MCP_DIRS` | `` | Extra MCP tool directories (os.pathsep list), added like `ACR_SKILLS_DIRS`. Tools are code: use folders you trust. |
+| `ACR_INSTRUCTIONS_DIR` | `/etc/acr/instructions.d` | Mounted team review instructions: every `*.md` / `*.txt` file here is added to the model prompt, after the image's `/usr/local/share/acr/instructions.d` (README files ignored). |
 | `ACR_INSTRUCTIONS` | `` | Inline team review instructions, added after the directory and `--instructions` files. |
 | `ACR_ALLOWED_HOSTS` | `` | Extra hosts wrappers may contact (comma list). Loopback and compose names are always allowed. |
 | `ACR_ALLOW_PROXY` | `0` | Set to 1 to let wrapper traffic use HTTP(S)_PROXY. Off by default. |

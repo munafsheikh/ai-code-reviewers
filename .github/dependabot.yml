@@ -8,6 +8,10 @@ updates:
     directory: /
     schedule: {interval: weekly}
     groups: {dev-tooling: {patterns: ["*"]}}
+  - package-ecosystem: pip
+    directory: /mcp_server
+    schedule: {interval: weekly}
+    groups: {mcp-sdk: {patterns: ["*"]}}
   - package-ecosystem: docker
     directory: /infrastructure/docker
     schedule: {interval: weekly}

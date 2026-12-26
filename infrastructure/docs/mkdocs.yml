@@ -58,6 +58,7 @@ nav:
       - Getting started: usage/getting-started.md
       - Code review examples: usage/examples.md
       - Customize reviews: usage/customize.md
+      - Use it from an AI agent: usage/mcp.md
       - Prove your code stays local: usage/privacy.md
   - How it works:
       - Architecture: architecture/overview.md
@@ -70,6 +71,7 @@ nav:
       - CLI: generated/cli.md
       - Configuration: generated/configuration.md
       - Skills: generated/skills.md
+      - Agents: generated/agents.md
       - Classifiers: generated/classifiers.md
       - Rules: generated/rules.md
       - Models: generated/models.md

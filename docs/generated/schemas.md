@@ -2,6 +2,19 @@
 
 # Contracts and schemas
 
+## `acr.agent/v1` — Agent manifest (agents/<id>/agent.toml)
+
+Source: `orchestrator/schemas/agent.schema.json`
+
+| Field | Required | Type / values | Description |
+|---|---|---|---|
+| `id` | yes | string |  |
+| `version` | yes | string |  |
+| `interface` | yes | acr.agent/v1 |  |
+| `description` | yes | string | When to use this agent; shown by `acr agents` and to MCP clients. |
+| `skills` | yes | array | Skill ids or globs, built-in or drop-in, e.g. `security.*`. |
+| `prompt` |  | string | Markdown file next to the manifest: guidance for the model. Rules ignore it. |
+
 ## `acr.classification/v1` — Classification
 
 Source: `orchestrator/schemas/classification.schema.json`
