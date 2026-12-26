@@ -12,7 +12,6 @@ records ``failed`` and its failure values, and the run goes on.
 from __future__ import annotations
 
 import json
-import os
 import re
 import time
 import uuid
@@ -27,7 +26,6 @@ from orchestrator import config as cfg
 SCHEMA_ID = "acr.labels/v1"
 INTERFACE = "acr.classifier/v1"
 SELECTOR = "selector"
-DEFAULT_EXTRA = "/etc/acr/classifiers.d"
 MAX_REPORT_BYTES = 64 * 1024 * 1024
 EVIDENCE_PER_LABEL = 5
 EXCERPT = 120
@@ -199,17 +197,8 @@ class Classifier:
 
 
 def classifier_dirs(root: Path | None = None) -> list[Path]:
-    """Built-ins, then $ACR_CLASSIFIERS_DIRS (os.pathsep list), then /etc/acr/classifiers.d. Later ids win."""
-    root = root or cfg.home()
-    extra = [Path(x) for x in os.environ.get("ACR_CLASSIFIERS_DIRS", "").split(os.pathsep) if x.strip()]
-    if Path(DEFAULT_EXTRA).is_dir():
-        extra.append(Path(DEFAULT_EXTRA))
-    seen, out = set(), []
-    for d in [root / "classifiers", *extra]:
-        if d.is_dir() and d.resolve() not in seen:
-            seen.add(d.resolve())
-            out.append(d)
-    return out
+    """Base first (config.drop_in_dirs). Unlike skills, a later classifier with the same id replaces the earlier one."""
+    return cfg.drop_in_dirs("classifiers", (root or cfg.home()) / "classifiers", "ACR_CLASSIFIERS_DIRS")
 
 
 def manifests(root: Path | None = None) -> list[Path]:

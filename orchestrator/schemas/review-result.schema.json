@@ -223,6 +223,15 @@
             }
           }
         },
+        "agent": {
+          "type": ["object", "null"],
+          "description": "Review agent whose skills and guidance were used, if any.",
+          "required": ["id", "version"],
+          "properties": {
+            "id": {"type": "string"},
+            "version": {"type": "string"}
+          }
+        },
         "instructions": {
           "type": "array",
           "description": "Team review instructions given to the model (content is not stored; name, size and SHA-256 identify it).",

@@ -21,6 +21,7 @@ git diff main... | docker run --rm -i --read-only --network none \
 | [Getting started](usage/getting-started.md) | Run your first review, then add the model and CI |
 | [Code review examples](usage/examples.md) | Real changes and what the reviewer says about them |
 | [Customize reviews](usage/customize.md) | Add team instructions, rules or another model |
+| [Use it from an AI agent](usage/mcp.md) | Let your agent ask for a review, over MCP |
 | [Prove your code stays local](usage/privacy.md) | Check the claim yourself with one command |
 | [CI/CD pipeline](architecture/pipeline.md) | How changes are tested and released |
 

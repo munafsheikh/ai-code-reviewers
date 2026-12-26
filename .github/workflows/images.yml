@@ -4,6 +4,7 @@ name: Images
 #   2. layered on the base *digest*  -> <ns>/ai-code-reviewers (reviewer, scan-gated)
 #                                       <ns>/ai-code-reviewers-classifier (scan-gated)
 #                                       <ns>/ai-code-reviewers-change-classifiers (scan-gated)
+#                                       <ns>/ai-code-reviewers-mcp (scan-gated)
 #                                       <ns>/ai-code-reviewers-toolbox
 #                                       <ns>/ai-code-reviewers-fake-runtime
 #      plus the model runtime             -> <ns>/ai-code-reviewers-runtime (model weights baked in)
@@ -82,7 +83,7 @@ jobs:
       fail-fast: false
       matrix:
         # `runtime` is Ollama + qwen2.5-coder:1.5b baked in; it is not layered on base.
-        target: [reviewer, classifier, change-classifiers, toolbox, fake-runtime, runtime]
+        target: [reviewer, classifier, change-classifiers, mcp, toolbox, fake-runtime, runtime]
     env:
       TARGET: ${{ matrix.target }}
       BASE_DIGEST: ${{ needs.base.outputs.digest }}

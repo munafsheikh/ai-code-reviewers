@@ -70,8 +70,15 @@ def cmd_review(args) -> int:
     except (OSError, subprocess.CalledProcessError, ValueError) as e:  # JSONDecodeError is a ValueError
         print(f"[acr] cannot read {'issue' if args.issue else 'diff'}: {e}", file=sys.stderr)
         return 2
+    from orchestrator import agents
+
     try:
-        team = instructions.load(args.instructions)
+        agent = agents.get(args.agent) if args.agent else None
+    except (agents.AgentError, OSError) as e:
+        print(f"[acr] {e}", file=sys.stderr)
+        return 2
+    try:
+        team = instructions.load(args.instructions, agent=agent.guidance() if agent else None)
     except OSError as e:
         print(f"[acr] cannot read instructions: {e}", file=sys.stderr)
         return 2
@@ -98,8 +105,9 @@ def cmd_review(args) -> int:
             team_instructions=team,
             min_confidence=args.min_confidence,
             classification=classification,
+            agent=agent,
         )
-    except ConfidenceError as e:
+    except (ConfidenceError, agents.AgentError) as e:
         print(f"[acr] {e}", file=sys.stderr)
         return 2
     errors = schema.validate(result, schema.load("review-result"))
@@ -374,6 +382,14 @@ def cmd_skills(args) -> int:
     return 0
 
 
+def cmd_agents(args) -> int:
+    from orchestrator import agents
+
+    for a in agents.load().values():
+        print(f"{a.id:<20} v{a.version:<7} {', '.join(a.skills)}\n    {a.description}")
+    return 0
+
+
 def cmd_health(args) -> int:
     from orchestrator.engine.adapters import load_adapter
 
@@ -453,6 +469,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="comma list of skill ids or globs to run instead of the profile's (default $ACR_SKILLS), e.g. 'security.*'",
     )
     r.add_argument(
+        "--agent",
+        default=os.environ.get("ACR_AGENT") or None,
+        help="review as this agent (see `acr agents`): its skills replace the profile's and its guidance goes to the model; "
+        "--skills then narrows its skills (default $ACR_AGENT)",
+    )
+    r.add_argument(
         "--min-confidence",
         choices=["low", "medium", "high"],
         help="report and gate only findings at or above this confidence; overrides $ACR_MIN_CONFIDENCE and the policy's "
@@ -526,7 +548,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     v = sub.add_parser("validate", help="validate manifests, schemas, rule examples, permissions, fixtures")
     v.add_argument("--strict", action="store_true", help="treat warnings as errors")
-    v.add_argument("--skip", help="comma list of checks to skip: structure,skills,models,wrappers,profiles,policies,fixtures")
+    v.add_argument(
+        "--skip", help="comma list of checks to skip: structure,skills,agents,classifiers,models,wrappers,profiles,policies,fixtures"
+    )
     v.set_defaults(func=cmd_validate)
 
     b = sub.add_parser("bench", help="run the benchmark suite")
@@ -548,6 +572,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("skills", help="list skills")
     s.set_defaults(func=cmd_skills)
+
+    ag = sub.add_parser("agents", help="list review agents")
+    ag.set_defaults(func=cmd_agents)
 
     h = sub.add_parser("health", help="check the model runtime for a profile")
     h.add_argument("--profile", default=os.environ.get("ACR_PROFILE", "balanced"))

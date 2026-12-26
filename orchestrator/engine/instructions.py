@@ -1,9 +1,9 @@
 """Operator review instructions: team guidance added to every model review at run time.
 
 Sources, in order (all optional, all combined):
-  1. ``*.md`` / ``*.txt`` files in ``$ACR_INSTRUCTIONS_DIR`` (default ``/etc/acr/instructions.d``),
-     sorted by name; ``README*`` files are ignored. Bake them into an image
-     (``COPY team.md /etc/acr/instructions.d/``) or mount them with Compose.
+  1. ``*.md`` / ``*.txt`` files, sorted by name (``README*`` ignored), from the image
+     (``COPY team.md /usr/local/share/acr/instructions.d/``) and then from the mounted folder
+     ``$ACR_INSTRUCTIONS_DIR`` (default ``/etc/acr/instructions.d``). A mount never hides the image's.
   2. ``--instructions FILE`` (repeatable) on ``acr review``.
   3. ``$ACR_INSTRUCTIONS``: inline text, e.g. set by a CI job.
 
@@ -20,7 +20,8 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-DEFAULT_DIR = "/etc/acr/instructions.d"
+from orchestrator import config as cfg
+
 MAX_CHARS = 8000
 SUFFIXES = (".md", ".txt")
 
@@ -39,12 +40,14 @@ def _part(source: str, body: str) -> tuple[str, dict]:
     return body, {"source": source, "chars": len(body), "sha256": hashlib.sha256(body.encode()).hexdigest()}
 
 
-def load(files: list[str] | None = None, env: dict[str, str] | None = None) -> Instructions:
+def load(files: list[str] | None = None, env: dict[str, str] | None = None, agent: tuple[str, str] | None = None) -> Instructions:
+    """`agent` is (name, prompt): an agent's guidance comes first, the team's after it."""
     env = os.environ if env is None else env
-    parts: list[tuple[str, dict]] = []
-    d = Path(env.get("ACR_INSTRUCTIONS_DIR") or DEFAULT_DIR)
-    if d.is_dir():
-        for p in sorted(d.iterdir()):
+    parts: list[tuple[str, dict]] = [_part(*agent)] if agent else []
+    image = Path(cfg.IMAGE_ROOT) / "instructions.d"
+    mount = Path(env.get("ACR_INSTRUCTIONS_DIR") or Path(cfg.MOUNT_ROOT) / "instructions.d")
+    for d in dict.fromkeys((image, mount)):
+        for p in sorted(d.iterdir()) if d.is_dir() else []:
             if p.is_file() and p.suffix.lower() in SUFFIXES and not p.name.lower().startswith("readme"):
                 parts.append(_part(str(p), p.read_text(encoding="utf-8")))
     for f in files or []:

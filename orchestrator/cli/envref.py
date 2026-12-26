@@ -15,7 +15,7 @@ VARIABLES = [
     (
         "ACR_CLASSIFIERS_DIRS",
         "(none)",
-        "Extra classifier directories (os.pathsep list), searched after the built-ins and before "
+        "Extra classifier directories (os.pathsep list), searched after the built-ins and the image's, before "
         "/etc/acr/classifiers.d; a later manifest with the same id wins.",
     ),
     ("ACR_MEMORY_BUDGET_MB", "(from profile)", "Override the profile's model memory budget (router refuses models that need more)."),
@@ -30,12 +30,21 @@ VARIABLES = [
     (
         "ACR_SKILLS_DIRS",
         "",
-        "Extra skill directories (os.pathsep list), loaded after the built-in skills; `/etc/acr/skills.d` is always included if present.",
+        "Extra skill directories (os.pathsep list), added to the built-in skills, the image's `/usr/local/share/acr/skills.d` "
+        "and the mounted `/etc/acr/skills.d`.",
+    ),
+    ("ACR_AGENT", "", "Review agent for `acr review` when `--agent` is not given (see `acr agents`)."),
+    ("ACR_AGENTS_DIRS", "", "Extra agent directories (os.pathsep list), added like `ACR_SKILLS_DIRS`."),
+    (
+        "ACR_MCP_DIRS",
+        "",
+        "Extra MCP tool directories (os.pathsep list), added like `ACR_SKILLS_DIRS`. Tools are code: use folders you trust.",
     ),
     (
         "ACR_INSTRUCTIONS_DIR",
         "/etc/acr/instructions.d",
-        "Team review instructions: every `*.md` / `*.txt` file here is added to the model prompt (README files ignored).",
+        "Mounted team review instructions: every `*.md` / `*.txt` file here is added to the model prompt, after the image's "
+        "`/usr/local/share/acr/instructions.d` (README files ignored).",
     ),
     ("ACR_INSTRUCTIONS", "", "Inline team review instructions, added after the directory and `--instructions` files."),
     ("ACR_ALLOWED_HOSTS", "", "Extra hosts wrappers may contact (comma list). Loopback and compose names are always allowed."),

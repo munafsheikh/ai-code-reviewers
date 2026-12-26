@@ -4,6 +4,15 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Added
+- MCP server, in a layer of its own (`mcp_server/`, image `ai-code-reviewers-mcp`): AI agents can call `review_diff`, `classify_diff`, `list_agents` and `list_skills` over stdin/stdout, with no port and no network. It uses the official SDK, pinned with hashes, in that image only. Tool files in `mcp.d` add more tools.
+- Review agents (`agents/`, `acr.agent/v1`): `acr review --agent ID` (or `$ACR_AGENT`) picks skills and gives the model guidance. The first three are `security-reviewer`, `code-reviewer` and `docs-reviewer`; `acr agents` lists them. Results record `run.agent`.
+- `/usr/local/share/acr/<kind>.d` for files baked into images: `skills`, `agents`, `instructions`, `classifiers` and `mcp`. Files mounted under `/etc/acr` add to them instead of hiding them.
+
+### Changed
+- A drop-in skill whose id is already taken is now ignored, with a message on stderr. Before, it silently replaced the earlier skill. To leave out a built-in skill, use `--skills`.
+- The custom image example copies to `/usr/local/share/acr`. Images that copy to `/etc/acr` still work, but a mount there hides their files.
+
 ## [0.14.0] - 2026-12-25
 
 ### Added

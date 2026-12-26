@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "code-reviewer": {
+      "command": "docker",
+      "args": ["run", "--rm", "-i", "--read-only", "--network", "none", "munafsheikh/ai-code-reviewers-mcp:0.14.0"]
+    }
+  }
+}

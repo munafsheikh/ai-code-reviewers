@@ -43,6 +43,7 @@ TEMPLATE_GLOBS = [
     "examples/**/*.md",
     "examples/**/Dockerfile",
     "examples/**/*.yaml",
+    "examples/**/*.json",
     ".env.example",
 ]
 TEMPLATE_PATTERNS = [

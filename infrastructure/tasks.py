@@ -190,7 +190,7 @@ def runtime(a):
 
 @task("images", "build every Python image locally as acr-<target>:local")
 def images(a):
-    for t in ("base", "reviewer", "classifier", "change-classifiers", "toolbox", "fake-runtime"):
+    for t in ("base", "reviewer", "classifier", "change-classifiers", "mcp", "toolbox", "fake-runtime"):
         sh("docker", "build", "-q", "-f", DOCKERFILE, "--target", t, "-t", f"acr-{t}:local", ".")
 
 
@@ -202,6 +202,11 @@ def smoke(a):
 @task("e2e", "build, start with the fake runtime, smoke, review fixtures in the container, tear down")
 def e2e(a):
     script("tests/end-to-end/compose_e2e.sh")
+
+
+@task("mcp-e2e", "build the MCP image and use it with the official client: isolation, and mounts that add to the image")
+def mcp_e2e(a):
+    sh(sys.executable, "tests/end-to-end/mcp_e2e.py")
 
 
 @task("resilience", "watchdog bounded restart + circuit breaker, deploy auto-rollback")

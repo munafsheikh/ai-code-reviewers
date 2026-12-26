@@ -4,6 +4,7 @@
 #   docker compose down                            stop and remove containers (volumes are kept)
 #   docker compose run --rm dev <task>             development and CI tasks (`help` lists them)
 #   docker compose run --rm -T classifier < x.diff  classifier stage: which categories each file needs
+#   docker compose run --rm -T mcp                 MCP server on stdin/stdout, for an MCP client to start
 #   docker compose run --rm -T change-classifiers < x.diff  change labels: docs, tickets, DB, tests, coverage
 name: ai-code-reviewers
 
@@ -37,6 +38,7 @@ services:
       - ${ACR_WORKDIR:-./examples}:/work:ro        # code under review is mounted read-only
       - ${ACR_INSTRUCTIONS_PATH:-./config/instructions.d}:/etc/acr/instructions.d:ro   # team review instructions (*.md)
       - ${ACR_SKILLS_PATH:-./config/skills.d}:/etc/acr/skills.d:ro                       # extra skills (rules / prompts)
+      - ${ACR_AGENTS_PATH:-./config/agents.d}:/etc/acr/agents.d:ro                       # extra review agents
     networks: [backend, edge]
     depends_on:
       llm-runtime: {condition: service_healthy, required: false}
@@ -120,6 +122,29 @@ services:
       args:
         VERSION: ${ACR_VERSION:-0.0.0-dev}
     image: ${ACR_CHANGE_CLASSIFIERS_IMAGE:-acr-change-classifiers:local}
+    network_mode: none
+    deploy:
+      resources:
+        limits: {cpus: "${ACR_CPUS:-1.0}", memory: "${ACR_MEMORY:-512m}"}
+
+  mcp:
+    # MCP server for AI agents, on stdin/stdout. Rules only, so no network. The client starts it:
+    #   docker compose run --rm -T mcp
+    # Mounts add to what the image has; they never replace it.
+    <<: *hardening
+    profiles: ["mcp"]
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile
+      target: mcp
+      args:
+        VERSION: ${ACR_VERSION:-0.0.0-dev}
+    image: ${ACR_MCP_IMAGE:-acr-mcp:local}
+    volumes:
+      - ${ACR_INSTRUCTIONS_PATH:-./config/instructions.d}:/etc/acr/instructions.d:ro
+      - ${ACR_SKILLS_PATH:-./config/skills.d}:/etc/acr/skills.d:ro
+      - ${ACR_AGENTS_PATH:-./config/agents.d}:/etc/acr/agents.d:ro
+      - ${ACR_MCP_PATH:-./config/mcp.d}:/etc/acr/mcp.d:ro                                 # extra tools: Python code, trusted folders only
     network_mode: none
     deploy:
       resources:

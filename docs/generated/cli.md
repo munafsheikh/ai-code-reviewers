@@ -21,6 +21,7 @@ positional arguments:
     bench     run the benchmark suite
     models    list registry models or verify runtime digests
     skills    list skills
+    agents    list review agents
     health    check the model runtime for a profile
     serve     run the HTTP review service
     docs      generate or check reference docs in docs/generated
@@ -38,7 +39,7 @@ usage: acr review [-h] [--diff DIFF] [--git-range GIT_RANGE] [--issue ISSUE]
                   [--repo REPO] [--paths [PATHS ...]] [--profile PROFILE]
                   [--policy POLICY] [--format FORMAT] [--out-dir OUT_DIR]
                   [--stdout {json,sarif,markdown,legacy}]
-                  [--instructions FILE] [--skills SKILLS]
+                  [--instructions FILE] [--skills SKILLS] [--agent AGENT]
                   [--min-confidence {low,medium,high}] [--classification FILE]
                   [--model MODEL] [--model-host MODEL_HOST]
                   [--revision REVISION] [--repository REPOSITORY] [-v]
@@ -64,6 +65,10 @@ options:
                         /etc/acr/instructions.d) and $ACR_INSTRUCTIONS
   --skills SKILLS       comma list of skill ids or globs to run instead of the
                         profile's (default $ACR_SKILLS), e.g. 'security.*'
+  --agent AGENT         review as this agent (see `acr agents`): its skills
+                        replace the profile's and its guidance goes to the
+                        model; --skills then narrows its skills (default
+                        $ACR_AGENT)
   --min-confidence {low,medium,high}
                         report and gate only findings at or above this
                         confidence; overrides $ACR_MIN_CONFIDENCE and the
@@ -214,8 +219,8 @@ usage: acr validate [-h] [--strict] [--skip SKIP]
 options:
   -h, --help   show this help message and exit
   --strict     treat warnings as errors
-  --skip SKIP  comma list of checks to skip:
-               structure,skills,models,wrappers,profiles,policies,fixtures
+  --skip SKIP  comma list of checks to skip: structure,skills,agents,classifie
+               rs,models,wrappers,profiles,policies,fixtures
 ```
 
 ## `acr bench`
@@ -257,6 +262,15 @@ options:
 
 ```text
 usage: acr skills [-h]
+
+options:
+  -h, --help  show this help message and exit
+```
+
+## `acr agents`
+
+```text
+usage: acr agents [-h]
 
 options:
   -h, --help  show this help message and exit

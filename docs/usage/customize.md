@@ -6,9 +6,35 @@ Pick the lightest option that does what you need. None of them needs a fork of t
 |---|---|---|
 | Tell the model what your team cares about | [Team instructions](#team-instructions-at-run-time) | the model |
 | Always enforce a rule | [Your own skills](#your-own-rules-and-skills) | the rules, and the model if you want |
+| Give a reviewer one job, such as security | [Agents](#your-own-agents) | the rules and the model |
+| Let AI agents ask for reviews | [The MCP server](mcp.md) | who can start a review |
 | Give everyone the same setup | [Your own image](#your-own-image) or [Compose mounts](#compose-map-them-in) | everything |
 | Use a bigger or different model | [A runtime with that model](#use-a-different-model) | the model |
 | Hide findings you don't trust enough | [A minimum confidence](#confidence-levels) | what is reported and what blocks |
+
+## Where your files go
+
+Everything you add goes in one of two places. They add up, and neither replaces what is built in.
+
+| Place | Use it for | How |
+|---|---|---|
+| `/usr/local/share/acr/<kind>.d` | an image | `COPY` in a Dockerfile |
+| `/etc/acr/<kind>.d` | a mount | `-v` or Compose `volumes` |
+
+`<kind>` is `skills`, `agents`, `instructions`, `classifiers` or, in the MCP image, `mcp`.
+
+Files are read in this order: built-in, image, `$ACR_*_DIRS`, mount.
+
+- **A mount never hides the image's files.** Docker hides a folder when you mount over it. That is why
+  images and mounts have separate folders.
+- **An id that is already taken is ignored**, with a message on stderr. So a mounted skill cannot
+  quietly switch off a built-in security rule. `acr validate` reports it as an error.
+- **Classifiers are the exception.** One with the same id [replaces the earlier one](#your-own-classifiers).
+
+!!! note "Images that copy into `/etc/acr`"
+    They still work, but mounting the same folder hides their files. Copy to `/usr/local/share/acr` instead.
+
+Do not mount over `/opt/acr`. That is the application itself.
 
 ## Team instructions at run time
 
@@ -17,8 +43,9 @@ your conventions, your codebase, and where to be strict or lenient.
 
 They can come from three places. All are optional, and they are combined in this order:
 
-1. **A folder:** every `*.md` and `*.txt` file in `/etc/acr/instructions.d`, sorted by name.
-   `README*` files are ignored. Set `$ACR_INSTRUCTIONS_DIR` to use another folder.
+1. **Folders:** every `*.md` and `*.txt` file in the image's `/usr/local/share/acr/instructions.d`,
+   then in the mounted `/etc/acr/instructions.d`, sorted by name. `README*` files are ignored.
+   Set `$ACR_INSTRUCTIONS_DIR` to mount somewhere else.
 2. **A file:** `--instructions FILE` on `acr review`. You can repeat it.
 3. **Inline text:** `$ACR_INSTRUCTIONS`, which is handy in CI.
 
@@ -60,8 +87,8 @@ A skill is a folder with a `skill.toml` file. It holds:
 - the files and languages the rules apply to;
 - optionally, a `prompt.md` for the model.
 
-Put your skills in `/etc/acr/skills.d`, or in any folder listed in `$ACR_SKILLS_DIRS`. They are
-added to the built-in ones.
+Mount your skills at `/etc/acr/skills.d`, or list folders in `$ACR_SKILLS_DIRS`. They are
+[added to the built-in ones](#where-your-files-go).
 
 ```toml
 # skills.d/team-money/skill.toml
@@ -88,10 +115,41 @@ examples.no_match = ["total = Decimal(amount)", "ratio = float(count)"]
 
 Under the default policy, a `major` rule finding blocks the change.
 
-Every skill id must be unique. To leave out a built-in skill, list the skills you do want with
+Every skill id must be unique. A second skill with the same id is ignored. To leave out a built-in skill, list the skills you do want with
 `--skills` or `$ACR_SKILLS`. Patterns work, for example `"security.*,team.*"`.
 
 See [Extending](../development/extending.md) for the full format.
+
+## Your own agents
+
+An agent is a reviewer with one job. It picks skills and tells the model what to look for. It adds
+no rules of its own.
+
+```bash
+git diff main... | docker run --rm -i --read-only --network none \
+  munafsheikh/ai-code-reviewers:0.14.0 review --profile offline --agent security-reviewer
+```
+
+`acr agents` lists them, and so does the [catalog](../generated/agents.md). To add one, mount a
+folder at `/etc/acr/agents.d`:
+
+```toml
+# agents.d/payments-reviewer/agent.toml
+id = "payments-reviewer"
+version = "1.0.0"
+interface = "acr.agent/v1"
+description = "Reviews changes to payment code: security, and the team's own rules."
+skills = ["security.*", "team.*"]     # ids or patterns, built-in or your own
+prompt = "prompt.md"                  # optional guidance for the model
+```
+
+What to know:
+
+- **An agent's skills replace the profile's list.** `--skills` can then narrow them, never widen them.
+- **Only the chosen skills run.** `security-reviewer` does not check documentation. For a merge gate,
+  review without an agent, or run several agents.
+- **The guidance is for the model.** With `--profile offline` only the choice of skills matters.
+- **It is recorded** in the report and in `run.agent`.
 
 ## Your own image
 
@@ -102,8 +160,8 @@ runs the same review. This example is in
 ```dockerfile
 ARG REVIEWER_IMAGE=munafsheikh/ai-code-reviewers:0.14.0
 FROM ${REVIEWER_IMAGE}
-COPY instructions.d/ /etc/acr/instructions.d/
-COPY skills.d/ /etc/acr/skills.d/
+COPY instructions.d/ /usr/local/share/acr/instructions.d/
+COPY skills.d/ /usr/local/share/acr/skills.d/
 RUN acr validate --skip structure,fixtures     # fail the build if a rule's examples misbehave
 ```
 
@@ -117,14 +175,17 @@ printf -- '--- a/billing/pay.py\n+++ b/billing/pay.py\n@@ -0,0 +1 @@\n+total = f
 To use it in CI, set the action's `image:` input. The image is the same reviewer with two more
 folders. It adds no network access and no dependencies.
 
+You can build on that image again. `COPY` adds to the folders, so each image keeps what the one
+below it brought. Anything you mount at run time comes on top.
+
 Start from `munafsheikh/ai-code-reviewers`, as above. `ai-code-reviewers-base` is only the
 shared Python layer, for building a different tool.
 
 ## Compose: map them in
 
 Mount the folders to change them without rebuilding an image. This repository's `compose.yaml`
-mounts `./config/instructions.d` and `./config/skills.d`. Set `ACR_INSTRUCTIONS_PATH` and
-`ACR_SKILLS_PATH` to use other folders.
+mounts `instructions.d`, `skills.d` and `agents.d` from `./config`. Set `ACR_INSTRUCTIONS_PATH`,
+`ACR_SKILLS_PATH` and `ACR_AGENTS_PATH` to use other folders.
 
 [`examples/compose/compose.yaml`](https://github.com/munafsheikh/ai-code-reviewers/blob/main/examples/compose/compose.yaml)
 does the same with the published images:
@@ -245,9 +306,9 @@ Each label sets this value with `on_failure`. The exit code is 0, or 2 if the in
 
 ### Your own classifiers
 
-A classifier is one file: `classifiers/<id>/classifier.toml`. Put yours in
-`/etc/acr/classifiers.d`, or in a folder listed in `$ACR_CLASSIFIERS_DIRS`. If it has the same id
-as a built-in one, it replaces it.
+A classifier is one file: `classifiers/<id>/classifier.toml`. Mount yours at
+`/etc/acr/classifiers.d`, bake it into `/usr/local/share/acr/classifiers.d`, or list its folder in
+`$ACR_CLASSIFIERS_DIRS`. If it has the same id as a built-in one, it replaces it.
 
 This example is for tickets that live in `requirements/`:
 

@@ -12,6 +12,7 @@ Steps 1 and 2 give you a working review. The other steps are extras.
 | `munafsheikh/ai-code-reviewers:0.14.0` | The reviewer: CLI, HTTP service, rules, skills, policies | Review a diff, run the service, gate CI |
 | `munafsheikh/ai-code-reviewers-classifier:0.14.0` | The classifier stage: decides which kinds of review each file needs | Use the model only on the files that need it ([classifier stage](customize.md#classifier-stage)) |
 | `munafsheikh/ai-code-reviewers-change-classifiers:0.14.0` | The change classifiers: say what a change touches (docs, tickets, database, tests, coverage) | Decide how closely to review a change ([change classifiers](customize.md#change-classifiers)) |
+| `munafsheikh/ai-code-reviewers-mcp:0.14.0` | The reviewer as tools for AI agents, over MCP | [Connect your agent](mcp.md) |
 | `munafsheikh/ai-code-reviewers-runtime:0.14.0` | Ollama (CPU build) with `qwen2.5-coder:1.5b` baked in | Give the reviewer a local model; never downloads at run time |
 | `munafsheikh/ai-code-reviewers-base:0.14.0` | Python slim + non-root user, shared by the others | Build your own images on the same layers |
 | `munafsheikh/ai-code-reviewers-toolbox:0.14.0` | Pinned development tooling | Contribute to this project (the `dev` Compose service) |

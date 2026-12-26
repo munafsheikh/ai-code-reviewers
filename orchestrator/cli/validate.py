@@ -9,8 +9,8 @@ import json
 import re
 from pathlib import Path
 
+from orchestrator import agents, schema
 from orchestrator import config as cfg
-from orchestrator import schema
 from orchestrator.engine import analyzers
 
 REQUIRED_FILES = [
@@ -104,6 +104,28 @@ def check_skills(root: Path, r: Report) -> None:
                 r.err(f"{rel}: duplicate rule id {eid} (also {seen_rules[eid]})")
             seen_rules[eid] = rel
             check_expectation(rel, e, r)
+
+
+def check_agents(root: Path, r: Report) -> None:
+    skills = cfg.load_skills(root)
+    seen: dict[str, Path] = {}
+    for mf in agents.manifests(root):
+        rel = mf.relative_to(root) if mf.is_relative_to(root) else mf
+        d = cfg.load_toml(mf)
+        r.checked += 1
+        errs = schema.validate(d, schema.load("agent"))
+        for e in errs:
+            r.err(f"{rel}: {e}")
+        if errs:
+            continue
+        if d["id"] in seen:
+            r.err(f"{rel}: duplicate agent id {d['id']} (also {seen[d['id']]})")
+        seen[d["id"]] = rel
+        if d.get("prompt") and not (mf.parent / d["prompt"]).is_file():
+            r.err(f"{rel}: prompt file {d['prompt']} not found")
+        for pattern in d["skills"]:
+            if not cfg.select_skills([pattern], skills):
+                r.err(f"{rel}: {pattern!r} matches no skill")
 
 
 def _rule_fires(rule: dict, rx: re.Pattern, neg: re.Pattern | None, example: str) -> bool:
@@ -435,6 +457,7 @@ def run(root: Path | None = None, skip: set[str] | None = None) -> Report:
     for check in (
         check_structure,
         check_skills,
+        check_agents,
         check_classifiers,
         check_models,
         check_wrappers,

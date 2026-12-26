@@ -95,6 +95,7 @@ def merge_results(
         started_at=min(x["started_at"] for x in runs),
         duration_ms=max(x["duration_ms"] for x in runs),  # lanes run in parallel
         profile=runs[0]["profile"] if len({x["profile"] for x in runs}) == 1 else "+".join(x["profile"] for x in runs),
+        agent=runs[0].get("agent") if all(x.get("agent") == runs[0].get("agent") for x in runs) else None,
         policy={"id": policy.get("id", "default"), "version": policy.get("version", "0")},
         source={
             "files_reviewed": max(x["source"]["files_reviewed"] for x in runs),

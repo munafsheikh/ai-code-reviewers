@@ -8,6 +8,7 @@ variables so the same image runs locally, in CI and as a service.
 from __future__ import annotations
 
 import os
+import sys
 import tomllib
 from dataclasses import dataclass, field
 from fnmatch import fnmatch
@@ -69,21 +70,36 @@ class ModelManifest:
         return self.ref
 
 
-DEFAULT_EXTRA_SKILLS = "/etc/acr/skills.d"
+# Drop-in folders (`skills.d`, `agents.d`, ...) live under two roots, so that mounting one never hides the other:
+IMAGE_ROOT = "/usr/local/share/acr"  # baked in by image layers (COPY); every layer adds to it
+MOUNT_ROOT = "/etc/acr"  # mounted at run time by the operator
 
 
-def skill_dirs(root: Path | None = None) -> list[Path]:
-    """Built-in skills, then operator skills: $ACR_SKILLS_DIRS (os.pathsep list) and /etc/acr/skills.d."""
-    root = root or home()
-    extra = [Path(x) for x in os.environ.get("ACR_SKILLS_DIRS", "").split(os.pathsep) if x.strip()]
-    if Path(DEFAULT_EXTRA_SKILLS).is_dir():
-        extra.append(Path(DEFAULT_EXTRA_SKILLS))
+def drop_in_dirs(kind: str, builtin: Path | None = None, env: str = "") -> list[Path]:
+    """Every folder that contributes `kind`, base first: built-in, image layers, $env (os.pathsep list), mount."""
+    extra = [Path(x) for x in os.environ.get(env, "").split(os.pathsep) if x.strip()] if env else []
+    candidates = [*([builtin] if builtin else []), Path(IMAGE_ROOT) / f"{kind}.d", *extra, Path(MOUNT_ROOT) / f"{kind}.d"]
     seen, out = set(), []
-    for d in [root / "skills", *extra]:
+    for d in candidates:
         if d.is_dir() and d.resolve() not in seen:
             seen.add(d.resolve())
             out.append(d)
     return out
+
+
+_reported: set[tuple[str, str, str]] = set()
+
+
+def report_collision(kind: str, name: str, kept: object, ignored: object) -> None:
+    """A drop-in adds; it never silently replaces. Said once per process, on stderr (stdout is output)."""
+    key = (kind, name, str(ignored))
+    if key not in _reported:
+        _reported.add(key)
+        print(f"[acr] {kind} {name!r} in {ignored} ignored: already defined in {kept}", file=sys.stderr)
+
+
+def skill_dirs(root: Path | None = None) -> list[Path]:
+    return drop_in_dirs("skills", (root or home()) / "skills", "ACR_SKILLS_DIRS")
 
 
 def skill_manifests(root: Path | None = None) -> list[Path]:
@@ -95,6 +111,9 @@ def load_skills(root: Path | None = None) -> dict[str, Skill]:
     out: dict[str, Skill] = {}
     for mf in skill_manifests(root):
         d = load_toml(mf)
+        if d["id"] in out:
+            report_collision("skill", d["id"], out[d["id"]].path, mf.parent)
+            continue
         prompt_cfg = d.get("prompt") or {}
         prompt = None
         if prompt_cfg.get("file"):

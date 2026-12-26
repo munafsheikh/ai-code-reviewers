@@ -1,0 +1,6 @@
+id = "security-reviewer"
+version = "1.0.0"
+interface = "acr.agent/v1"
+description = "Looks only for security problems: injection, secrets and unsafe input handling."
+skills = ["security.*"]
+prompt = "prompt.md"
